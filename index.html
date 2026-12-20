@@ -7,9 +7,9 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-        "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.36/+esm"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/+esm"
       }
     }
   </script>
@@ -56,7 +56,6 @@
       padding: 6px;
     }
 
-    /* 上部バー */
     .top-bar {
       display: flex;
       align-items: center;
@@ -119,7 +118,6 @@
       white-space: nowrap;
     }
 
-    /* メインワークスペース */
     .workspace {
       display: grid;
       grid-template-columns: minmax(250px, 0.9fr) minmax(360px, 1.45fr) minmax(300px, 1fr);
@@ -162,7 +160,6 @@
       color: var(--text-muted);
     }
 
-    /* 左：カメラ */
     .camera-stage {
       position: relative;
       flex: 1;
@@ -233,12 +230,14 @@
       color: #86efac;
     }
 
-    /* 中央：3Dビュー */
     .three-container {
       position: relative;
       flex: 1;
       min-height: 0;
       background: #070b12;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
 
     .three-container canvas {
@@ -268,7 +267,6 @@
     .dot-leg { background: #4ade80; }
     .legend-hint { margin-left: auto; font-family: var(--font-mono); font-size: 10px; }
 
-    /* 右：Auto Rigging & Inspector */
     .panel-right { overflow-y: auto; }
 
     .tab-bar {
@@ -431,7 +429,6 @@
 
     .muted-text { color: var(--text-muted); font-size: 11px; margin: 0; }
 
-    /* 下部：タイムライン */
     .bottom-bar {
       display: flex;
       flex-direction: column;
@@ -482,7 +479,6 @@
       display: block;
     }
 
-    /* ボタン・入力 */
     .btn {
       border: 1px solid var(--border);
       border-radius: 4px;
@@ -546,7 +542,6 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- 1. 上部：アプリ名、モデル読込・自動リギング、カメラ・品質設定 -->
     <header class="top-bar">
       <div class="brand-group">
         <span class="brand-badge">AUTO-RIG</span>
@@ -575,9 +570,7 @@
       </div>
     </header>
 
-    <!-- メインワークスペース -->
     <main class="workspace">
-      <!-- 2. 左側：カメラ映像 + 2D 33点 -->
       <section class="panel panel-left">
         <div class="panel-header">
           <h2>CAMERA / 2D LANDMARKS</h2>
@@ -604,7 +597,6 @@
         </div>
       </section>
 
-      <!-- 3. 中央：3Dビュー（骨格点・線 + 自動リギングSkinnedMesh） -->
       <section class="panel panel-center">
         <div class="panel-header">
           <h2>3D VIEW (SKELETON &amp; SKINNED MESH)</h2>
@@ -630,14 +622,12 @@
         </div>
       </section>
 
-      <!-- 4. 右側：自動リギング・手動修正・関節インスペクター -->
       <aside class="panel panel-right">
         <div class="tab-bar">
           <button id="tab-rig" class="tab-btn active" type="button">自動リギング / 手動修正</button>
           <button id="tab-motion" class="tab-btn" type="button">保存 / 関節座標</button>
         </div>
 
-        <!-- タブ1：自動リギング＆手動修正 -->
         <div id="pane-rig" class="tab-pane active">
           <div class="inspector-block">
             <h3>メッシュ解析・リグ状態</h3>
@@ -705,7 +695,6 @@
           </div>
         </div>
 
-        <!-- タブ2：保存管理＆関節座標 -->
         <div id="pane-motion" class="tab-pane">
           <div class="inspector-block">
             <h3>IndexedDB モーション保存 (JSON)</h3>
@@ -757,7 +746,6 @@
       </aside>
     </main>
 
-    <!-- 5. 下部：タイムライン、録画・再生操作 -->
     <footer class="bottom-bar">
       <div class="transport-row">
         <div class="transport-buttons">
@@ -802,16 +790,6 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script type="module">
-    import * as THREE from "three";
-    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-    import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
-    import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
-    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-    import { PoseLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
-
-    // =========================
-    // 1. 骨格・ランドマーク定義
-    // =========================
     const POSE_LANDMARK_NAMES = [
       "nose", "left_eye_inner", "left_eye", "left_eye_outer",
       "right_eye_inner", "right_eye", "right_eye_outer",
@@ -845,7 +823,6 @@
 
     const KEY_JOINT_INDICES = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
 
-    // 自動リギング用ボーン階層（親 -> 子）
     const RIG_BONE_DEFS = [
       { name: "hips", parent: null, group: "torso" },
       { name: "chest", parent: "hips", group: "torso" },
@@ -865,9 +842,40 @@
       { name: "right_ankle", parent: "right_knee", group: "leg" }
     ];
 
-    // =========================
-    // 2. IndexedDB 永続化
-    // =========================
+    let THREE = null;
+    let OrbitControls = null;
+    let OBJLoader = null;
+    let FBXLoader = null;
+    let GLTFLoader = null;
+    let PoseLandmarker = null;
+    let FilesetResolver = null;
+    let libsReady = false;
+    let libsErrorMsg = "";
+
+    async function loadExternalLibs() {
+      try {
+        const [threeMod, orbitMod, objMod, fbxMod, gltfMod, mpMod] = await Promise.all([
+          import("three"),
+          import("three/addons/controls/OrbitControls.js"),
+          import("three/addons/loaders/OBJLoader.js"),
+          import("three/addons/loaders/FBXLoader.js"),
+          import("three/addons/loaders/GLTFLoader.js"),
+          import("@mediapipe/tasks-vision")
+        ]);
+        THREE = threeMod;
+        OrbitControls = orbitMod.OrbitControls;
+        OBJLoader = objMod.OBJLoader;
+        FBXLoader = fbxMod.FBXLoader;
+        GLTFLoader = gltfMod.GLTFLoader;
+        PoseLandmarker = mpMod.PoseLandmarker;
+        FilesetResolver = mpMod.FilesetResolver;
+        libsReady = true;
+      } catch (err) {
+        libsReady = false;
+        libsErrorMsg = err?.message || String(err);
+      }
+    }
+
     const DB_NAME = "AyashinoMotionCaptureAutoRigDB";
     const STORE_MOTIONS = "motions";
 
@@ -926,9 +934,6 @@
       });
     }
 
-    // =========================
-    // 3. 3D座標変換 & MediaPipe Tracker
-    // =========================
     function build3DJointsFromLandmarks(landmarks2D, worldLandmarks, options = {}) {
       const { scale = 1.6, useWorldDepth = true, prevJoints = null, smoothing = 0.35 } = options;
       if (!landmarks2D || landmarks2D.length < 33) return null;
@@ -973,7 +978,7 @@
       return result;
     }
 
-    const WASM_ROOT = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.36/wasm";
+    const WASM_ROOT = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm";
     const MODEL_URLS = {
       lite: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
       full: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task"
@@ -993,36 +998,46 @@
         this.isRunning = false;
         this.lastVideoTime = -1;
         this.lastInferenceMs = 0;
+        this.poseUnavailable = false;
       }
 
       async initLandmarker(modelKey = "lite", minConfidence = 0.5) {
+        if (!PoseLandmarker || !FilesetResolver) {
+          this.poseUnavailable = true;
+          return;
+        }
         if (this.landmarker && this.currentModelKey === modelKey) return;
         if (this.landmarker) {
           this.landmarker.close();
           this.landmarker = null;
         }
-        const vision = await FilesetResolver.forVisionTasks(WASM_ROOT);
-        const modelAssetPath = MODEL_URLS[modelKey] || MODEL_URLS.lite;
         try {
-          this.landmarker = await PoseLandmarker.createFromOptions(vision, {
-            baseOptions: { modelAssetPath, delegate: "GPU" },
-            runningMode: "VIDEO",
-            numPoses: 1,
-            minPoseDetectionConfidence: minConfidence,
-            minPosePresenceConfidence: minConfidence,
-            minTrackingConfidence: minConfidence
-          });
+          const vision = await FilesetResolver.forVisionTasks(WASM_ROOT);
+          const modelAssetPath = MODEL_URLS[modelKey] || MODEL_URLS.lite;
+          try {
+            this.landmarker = await PoseLandmarker.createFromOptions(vision, {
+              baseOptions: { modelAssetPath, delegate: "GPU" },
+              runningMode: "VIDEO",
+              numPoses: 1,
+              minPoseDetectionConfidence: minConfidence,
+              minPosePresenceConfidence: minConfidence,
+              minTrackingConfidence: minConfidence
+            });
+          } catch {
+            this.landmarker = await PoseLandmarker.createFromOptions(vision, {
+              baseOptions: { modelAssetPath, delegate: "CPU" },
+              runningMode: "VIDEO",
+              numPoses: 1,
+              minPoseDetectionConfidence: minConfidence,
+              minPosePresenceConfidence: minConfidence,
+              minTrackingConfidence: minConfidence
+            });
+          }
+          this.currentModelKey = modelKey;
+          this.poseUnavailable = false;
         } catch {
-          this.landmarker = await PoseLandmarker.createFromOptions(vision, {
-            baseOptions: { modelAssetPath, delegate: "CPU" },
-            runningMode: "VIDEO",
-            numPoses: 1,
-            minPoseDetectionConfidence: minConfidence,
-            minPosePresenceConfidence: minConfidence,
-            minTrackingConfidence: minConfidence
-          });
+          this.poseUnavailable = true;
         }
-        this.currentModelKey = modelKey;
       }
 
       async startCamera(videoEl, qualityKey = "low") {
@@ -1059,9 +1074,12 @@
       }
 
       detectFrame(nowMs) {
-        if (!this.isRunning || !this.landmarker || !this.videoEl || this.videoEl.readyState < 2) return null;
+        if (!this.isRunning || !this.videoEl || this.videoEl.readyState < 2) return null;
         if (this.videoEl.currentTime === this.lastVideoTime) return null;
         this.lastVideoTime = this.videoEl.currentTime;
+        if (!this.landmarker) {
+          return { landmarks2D: null, worldLandmarks: null, inferenceMs: 0 };
+        }
         const t0 = performance.now();
         const res = this.landmarker.detectForVideo(this.videoEl, nowMs);
         this.lastInferenceMs = performance.now() - t0;
@@ -1119,9 +1137,6 @@
       }
     }
 
-    // =========================
-    // 4. AUTO RIGGING SYSTEM
-    // =========================
     function analyzeMeshAndEstimateJoints(rootObject) {
       rootObject.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(rootObject);
@@ -1366,7 +1381,7 @@
     }
 
     function applyMotionToRigBones(joints3D, rigState) {
-      if (!joints3D || joints3D.length < 33 || !rigState || !rigState.boneMap) return;
+      if (!THREE || !joints3D || joints3D.length < 33 || !rigState || !rigState.boneMap) return;
       const { boneMap, rootBone, restJoints } = rigState;
       const v = (idx) => new THREE.Vector3(joints3D[idx].x, joints3D[idx].y, joints3D[idx].z);
 
@@ -1412,80 +1427,88 @@
       rootBone.updateMatrixWorld(true);
     }
 
-    // =========================
-    // 5. 3D ビューポート
-    // =========================
     class SkeletonViewport {
       constructor(containerEl) {
         this.container = containerEl;
-        this.scene = new THREE.Scene();
-        this.scene.background = new THREE.Color(0x070b12);
-        this.scene.fog = new THREE.FogExp2(0x070b12, 0.04);
-
-        const w = Math.max(1, containerEl.clientWidth);
-        const h = Math.max(1, containerEl.clientHeight);
-        this.camera = new THREE.PerspectiveCamera(45, w / h, 0.05, 100);
-        this.camera.position.set(0, 1.5, 4.4);
-
-        this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-        this.renderer.setSize(w, h);
-        containerEl.innerHTML = "";
-        containerEl.appendChild(this.renderer.domElement);
-
-        this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-        this.controls.enableDamping = true;
-        this.controls.target.set(0, 1.0, 0);
-        this.controls.update();
-
-        this.scene.add(new THREE.AmbientLight(0xffffff, 0.9));
-        const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
-        dirLight.position.set(3, 6, 4);
-        this.scene.add(dirLight);
-        const backLight = new THREE.DirectionalLight(0x93c5fd, 0.5);
-        backLight.position.set(-3, 3, -4);
-        this.scene.add(backLight);
-
-        this.scene.add(new THREE.GridHelper(10, 20, 0x2a3b58, 0x141d2e));
-
-        this.skeletonGroup = new THREE.Group();
-        this.scene.add(this.skeletonGroup);
-
-        this.jointMeshes = [];
-        const sphereGeo = new THREE.SphereGeometry(0.045, 14, 10);
-        for (let i = 0; i < 33; i++) {
-          const group = LANDMARK_GROUPS[i] || "torso";
-          const mat = new THREE.MeshStandardMaterial({ color: GROUP_COLORS[group] ?? 0x38bdf8, roughness: 0.35 });
-          const mesh = new THREE.Mesh(sphereGeo, mat);
-          mesh.scale.setScalar(i === 0 ? 1.5 : 1.0);
-          mesh.visible = false;
-          this.skeletonGroup.add(mesh);
-          this.jointMeshes.push(mesh);
+        this.enabled = false;
+        this.boneVizGroup = { visible: true };
+        if (!THREE || !OrbitControls) {
+          containerEl.innerHTML = '<p class="muted-text" style="padding:12px;">3Dライブラリ読込待機中またはオフライン環境のため2Dプレビュー表示モードです。</p>';
+          return;
         }
+        try {
+          this.scene = new THREE.Scene();
+          this.scene.background = new THREE.Color(0x070b12);
+          this.scene.fog = new THREE.FogExp2(0x070b12, 0.04);
 
-        this.boneLines = [];
-        for (const [idxA, idxB, group] of SKELETON_CONNECTIONS) {
-          const geo = new THREE.BufferGeometry();
-          geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3));
-          const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: GROUP_COLORS[group] ?? 0x38bdf8 }));
-          line.userData = { idxA, idxB };
-          line.visible = false;
-          this.skeletonGroup.add(line);
-          this.boneLines.push(line);
+          const w = Math.max(1, containerEl.clientWidth);
+          const h = Math.max(1, containerEl.clientHeight);
+          this.camera = new THREE.PerspectiveCamera(45, w / h, 0.05, 100);
+          this.camera.position.set(0, 1.5, 4.4);
+
+          this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+          this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          this.renderer.setSize(w, h);
+          containerEl.innerHTML = "";
+          containerEl.appendChild(this.renderer.domElement);
+
+          this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+          this.controls.enableDamping = true;
+          this.controls.target.set(0, 1.0, 0);
+          this.controls.update();
+
+          this.scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+          const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+          dirLight.position.set(3, 6, 4);
+          this.scene.add(dirLight);
+          const backLight = new THREE.DirectionalLight(0x93c5fd, 0.5);
+          backLight.position.set(-3, 3, -4);
+          this.scene.add(backLight);
+
+          this.scene.add(new THREE.GridHelper(10, 20, 0x2a3b58, 0x141d2e));
+
+          this.skeletonGroup = new THREE.Group();
+          this.scene.add(this.skeletonGroup);
+
+          this.jointMeshes = [];
+          const sphereGeo = new THREE.SphereGeometry(0.045, 14, 10);
+          for (let i = 0; i < 33; i++) {
+            const group = LANDMARK_GROUPS[i] || "torso";
+            const mat = new THREE.MeshStandardMaterial({ color: GROUP_COLORS[group] ?? 0x38bdf8, roughness: 0.35 });
+            const mesh = new THREE.Mesh(sphereGeo, mat);
+            mesh.scale.setScalar(i === 0 ? 1.5 : 1.0);
+            mesh.visible = false;
+            this.skeletonGroup.add(mesh);
+            this.jointMeshes.push(mesh);
+          }
+
+          this.boneLines = [];
+          for (const [idxA, idxB, group] of SKELETON_CONNECTIONS) {
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3));
+            const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: GROUP_COLORS[group] ?? 0x38bdf8 }));
+            line.userData = { idxA, idxB };
+            line.visible = false;
+            this.skeletonGroup.add(line);
+            this.boneLines.push(line);
+          }
+
+          this.rigRootGroup = new THREE.Group();
+          this.scene.add(this.rigRootGroup);
+          this.boneVizGroup = new THREE.Group();
+          this.scene.add(this.boneVizGroup);
+          this.boneHandles = [];
+
+          this.resizeObserver = new ResizeObserver(() => this.resize());
+          this.resizeObserver.observe(containerEl);
+          this.enabled = true;
+        } catch {
+          this.enabled = false;
         }
-
-        this.rigRootGroup = new THREE.Group();
-        this.scene.add(this.rigRootGroup);
-        this.boneVizGroup = new THREE.Group();
-        this.scene.add(this.boneVizGroup);
-        this.boneHandles = [];
-
-        this.resizeObserver = new ResizeObserver(() => this.resize());
-        this.resizeObserver.observe(containerEl);
       }
 
       resize() {
-        if (!this.container) return;
+        if (!this.enabled || !this.container) return;
         const w = Math.max(1, this.container.clientWidth);
         const h = Math.max(1, this.container.clientHeight);
         this.camera.aspect = w / h;
@@ -1494,12 +1517,14 @@
       }
 
       resetCamera() {
+        if (!this.enabled) return;
         this.camera.position.set(0, 1.5, 4.4);
         this.controls.target.set(0, 1.0, 0);
         this.controls.update();
       }
 
       setRawPreviewObject(obj) {
+        if (!this.enabled) return;
         this.clearRigGroup();
         this.clearBoneViz();
         if (obj) {
@@ -1509,6 +1534,7 @@
       }
 
       setSkinnedRig(skinnedMeshes, bones, selectedBoneName = null, showBones = true) {
+        if (!this.enabled) return;
         this.clearRigGroup();
         this.clearBoneViz();
         for (const sm of skinnedMeshes) {
@@ -1518,12 +1544,14 @@
       }
 
       clearRigGroup() {
+        if (!this.enabled) return;
         while (this.rigRootGroup.children.length > 0) {
           this.rigRootGroup.remove(this.rigRootGroup.children[0]);
         }
       }
 
       clearBoneViz() {
+        if (!this.enabled) return;
         while (this.boneVizGroup.children.length > 0) {
           this.boneVizGroup.remove(this.boneVizGroup.children[0]);
         }
@@ -1531,6 +1559,7 @@
       }
 
       rebuildBoneViz(bones, selectedBoneName, visible = true) {
+        if (!this.enabled) return;
         this.clearBoneViz();
         this.boneVizGroup.visible = visible;
         if (!bones || bones.length === 0) return;
@@ -1566,6 +1595,7 @@
       }
 
       syncBoneVizPositions() {
+        if (!this.enabled) return;
         const pA = new THREE.Vector3();
         const pB = new THREE.Vector3();
         for (const item of this.boneHandles) {
@@ -1585,6 +1615,7 @@
       }
 
       setWireframe(enabled) {
+        if (!this.enabled) return;
         this.rigRootGroup.traverse((child) => {
           if (child.isMesh && child.material) {
             child.material.wireframe = enabled;
@@ -1593,6 +1624,7 @@
       }
 
       frameObjectToView(obj) {
+        if (!this.enabled) return;
         const box = new THREE.Box3().setFromObject(obj);
         if (box.isEmpty()) return;
         const size = box.getSize(new THREE.Vector3());
@@ -1604,6 +1636,7 @@
       }
 
       updateJoints(joints3D) {
+        if (!this.enabled) return;
         if (!joints3D || joints3D.length < 33) {
           this.jointMeshes.forEach((m) => (m.visible = false));
           this.boneLines.forEach((l) => (l.visible = false));
@@ -1632,15 +1665,13 @@
       }
 
       render() {
+        if (!this.enabled) return;
         this.syncBoneVizPositions();
         this.controls.update();
         this.renderer.render(this.scene, this.camera);
       }
     }
 
-    // =========================
-    // 6. アプリケーション統合制御
-    // =========================
     const state = {
       mode: "IDLE",
       cameraActive: false,
@@ -1747,8 +1778,8 @@
       toastContainer: document.getElementById("toast-container")
     };
 
-    const tracker = new PoseTracker();
-    const viewport = new SkeletonViewport(els.threeContainer);
+    let tracker = new PoseTracker();
+    let viewport = null;
 
     let fpsFrames = 0;
     let fpsLastSampleMs = performance.now();
@@ -1786,7 +1817,7 @@
       const hasSource = Boolean(state.sourceObject);
       const hasRig = Boolean(state.rigged);
 
-      els.btnAutoRig.disabled = !hasSource;
+      els.btnAutoRig.disabled = !hasSource || !libsReady;
       els.btnRecord.disabled = !state.cameraActive || isRec || isPaused || isPlaying;
       els.btnRecord.classList.toggle("is-recording", isRec);
       els.btnPause.disabled = !isRec;
@@ -1829,6 +1860,10 @@
 
     async function handleModelFile(file) {
       if (!file) return;
+      if (!libsReady || !THREE) {
+        showToast(`3Dモジュール未読込のため読み込めません: ${libsErrorMsg}`, "error");
+        return;
+      }
       const ext = file.name.split(".").pop().toLowerCase();
       const url = URL.createObjectURL(file);
       try {
@@ -1858,6 +1893,10 @@
     }
 
     function attachSourceModel(obj, name) {
+      if (!THREE || !viewport?.enabled) {
+        showToast("3Dビューが初期化されていないためプレビューできません。", "warn");
+        return;
+      }
       state.sourceModelName = name;
       state.sourceObject = obj;
       state.rigged = null;
@@ -1875,7 +1914,7 @@
     }
 
     function runAutoRig(customJoints = null, lengthMults = null, smoothness = state.weightSmoothness) {
-      if (!state.sourceObject) return;
+      if (!state.sourceObject || !THREE || !viewport?.enabled) return;
       const analysis = analyzeMeshAndEstimateJoints(state.sourceObject);
       const joints = customJoints || state.estimatedJoints || analysis.joints;
       state.estimatedJoints = JSON.parse(JSON.stringify(joints));
@@ -2100,7 +2139,7 @@
     function applyFrameToScene(frame) {
       if (!frame?.joints3D) return;
       state.latestJoints3D = frame.joints3D;
-      viewport.updateJoints(frame.joints3D);
+      viewport?.updateJoints(frame.joints3D);
       if (state.rigged && state.applyMotionToRig) {
         applyMotionToRigBones(frame.joints3D, state.rigged);
       }
@@ -2126,15 +2165,21 @@
         els.video.style.transform = state.mirror ? "scaleX(-1)" : "scaleX(1)";
         state.cameraActive = true;
         els.cameraPlaceholder.classList.add("hidden");
-        els.cameraStatus.textContent = "稼働中";
+        els.cameraStatus.textContent = tracker.poseUnavailable ? "稼働中(骨格推論なし)" : "稼働中";
         if (state.mode === "IDLE") setMode("LIVE");
         syncControls();
-        showToast("カメラとPose Landmarkerを起動しました。", "success");
+        if (tracker.poseUnavailable) {
+          showToast("カメラを起動しました（PoseLandmarker読込失敗のため映像・録画のみ利用可能）。", "warn");
+        } else {
+          showToast("カメラとPose Landmarkerを起動しました。", "success");
+        }
       } catch (err) {
         els.cameraStatus.textContent = "エラー";
         const msg = err?.name === "NotAllowedError"
           ? "カメラの権限が許可されていません。ブラウザ設定からカメラを許可してください。"
-          : `カメラ起動に失敗しました: ${err?.message || err}`;
+          : window.location.protocol === "file:"
+            ? "file:// ではカメラが制限される場合があります。ローカルサーバー(http://localhost)で開いてください。"
+            : `カメラ起動に失敗しました: ${err?.message || err}`;
         showToast(msg, "error");
         syncControls();
       }
@@ -2308,6 +2353,10 @@
       els.btnLoadModel.addEventListener("click", () => els.modelFileInput.click());
       els.modelFileInput.addEventListener("change", (e) => handleModelFile(e.target.files?.[0]));
       els.btnSampleMannequin.addEventListener("click", () => {
+        if (!libsReady || !THREE || !viewport?.enabled) {
+          showToast(`3Dモジュール未読込のため単一メッシュを生成できません: ${libsErrorMsg}`, "error");
+          return;
+        }
         const sample = createSingleMeshMannequin();
         attachSourceModel(sample, "SampleMannequin_SingleMesh.glb(sim)");
         showToast("単一メッシュの人型サンプルを生成しました。「自動リギング実行」を押してください。", "info");
@@ -2318,7 +2367,7 @@
         state.selectedBoneName = els.boneSelect.value;
         renderBoneHierarchy();
         syncBoneEditorFields();
-        if (state.rigged) viewport.rebuildBoneViz(state.rigged.bones, state.selectedBoneName, state.showBones);
+        if (state.rigged) viewport?.rebuildBoneViz(state.rigged.bones, state.selectedBoneName, state.showBones);
       });
 
       [els.bonePosX, els.bonePosY, els.bonePosZ].forEach((inp) => {
@@ -2344,15 +2393,15 @@
       });
       els.chkShowBones.addEventListener("change", () => {
         state.showBones = els.chkShowBones.checked;
-        viewport.boneVizGroup.visible = state.showBones;
+        if (viewport) viewport.boneVizGroup.visible = state.showBones;
       });
       els.chkWireframe.addEventListener("change", () => {
         state.wireframe = els.chkWireframe.checked;
-        viewport.setWireframe(state.wireframe);
+        viewport?.setWireframe(state.wireframe);
       });
 
       els.btnToggleCamera.addEventListener("click", handleToggleCamera);
-      els.btnResetCamera.addEventListener("click", () => viewport.resetCamera());
+      els.btnResetCamera.addEventListener("click", () => viewport?.resetCamera());
       els.chkMirror.addEventListener("change", () => {
         state.mirror = els.chkMirror.checked;
         els.video.style.transform = state.mirror ? "scaleX(-1)" : "scaleX(1)";
@@ -2429,7 +2478,7 @@
               smoothing: state.smoothing
             });
             state.latestJoints3D = joints3D;
-            viewport.updateJoints(joints3D);
+            viewport?.updateJoints(joints3D);
             if (state.rigged && state.applyMotionToRig) {
               applyMotionToRigBones(joints3D, state.rigged);
             }
@@ -2458,7 +2507,7 @@
             }
           } else {
             draw2DOverlay(els.overlayCanvas, els.video, null);
-            els.trackingState.textContent = "トラッキング: 再認識待機中";
+            els.trackingState.textContent = tracker.poseUnavailable ? "トラッキング: 推論利用不可" : "トラッキング: 再認識待機中";
             els.trackingState.className = "badge-neutral";
             els.infoDetected.textContent = "未検出（再探索中）";
             els.infoLmCount.textContent = "0 / 33";
@@ -2487,15 +2536,27 @@
         }
       }
 
-      viewport.render();
+      viewport?.render();
     }
 
     async function init() {
       bindEvents();
-      syncControls();
       updateTimelineUI();
-      await refreshProjectList(null);
       requestAnimationFrame(mainLoop);
+
+      await loadExternalLibs();
+      viewport = new SkeletonViewport(els.threeContainer);
+      syncControls();
+
+      if (!libsReady) {
+        showToast(`一部外部モジュールの読込に失敗しました（${libsErrorMsg}）。`, "warn");
+      }
+
+      try {
+        await refreshProjectList(null);
+      } catch (err) {
+        showToast(`DB初期化エラー: ${err?.message || err}`, "warn");
+      }
     }
 
     init();
