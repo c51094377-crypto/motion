@@ -558,6 +558,7 @@
 
       <div class="top-settings">
         <button id="btn-toggle-camera" class="btn btn-secondary" type="button">カメラ起動</button>
+        <button id="btn-switch-facing" class="btn btn-secondary" type="button">カメラ切替 (内)</button>
         <label class="inline-control">
           <span>品質</span>
           <select id="quality-select" class="select-input select-sm">
@@ -599,7 +600,7 @@
 
       <section class="panel panel-center">
         <div class="panel-header">
-          <h2>3D VIEW (SKELETON, FACE, HANDS &amp; MESH)</h2>
+          <h2>3D VIEW (SKELETON, HANDS &amp; MESH)</h2>
           <div class="panel-actions">
             <label class="checkbox-label" style="margin-right:8px;">
               <input id="chk-show-bones" type="checkbox" checked />
@@ -614,9 +615,9 @@
         </div>
         <div id="three-container" class="three-container"></div>
         <div class="legend-bar">
-          <span class="legend-item"><i class="dot dot-head"></i>顔・まぶた・口</span>
+          <span class="legend-item"><i class="dot dot-head"></i>顔・指</span>
           <span class="legend-item"><i class="dot dot-torso"></i>胴体</span>
-          <span class="legend-item"><i class="dot dot-arm"></i>腕・指</span>
+          <span class="legend-item"><i class="dot dot-arm"></i>腕</span>
           <span class="legend-item"><i class="dot dot-leg"></i>脚</span>
           <span class="legend-hint">ドラッグ: 回転 / ホイール: ズーム</span>
         </div>
@@ -710,7 +711,7 @@
               <dt>検出状態</dt>
               <dd id="info-detected">未検出</dd>
               <dt>顔・手トラッキング</dt>
-              <dd id="info-face-hand">目/口: - | 指: -</dd>
+              <dd id="info-face-hand">顔/口: - | 指: -</dd>
               <dt>記録フレーム数</dt>
               <dd id="info-rec-frames">0</dd>
             </dl>
@@ -737,13 +738,13 @@
               </label>
               <label class="checkbox-label">
                 <input id="chk-face-hand" type="checkbox" checked />
-                <span>目・まぶた・口・指 検出</span>
+                <span>顔・口・指 検出</span>
               </label>
             </div>
           </div>
 
           <div class="inspector-block" style="flex:1; display:flex; flex-direction:column;">
-            <h3>主要関節・まぶた/口/指 状態</h3>
+            <h3>主要関節・顔/口/指 状態</h3>
             <div id="joint-list" class="joint-list">
               <p class="muted-text">ランドマーク検出時に表示します。</p>
             </div>
@@ -827,7 +828,6 @@
       [24, 26, "leg"], [26, 28, "leg"], [28, 30, "leg"], [28, 32, "leg"], [30, 32, "leg"]
     ];
 
-    // 手の21関節接続（0=手首, 1-4=親指, 5-8=人差指, 9-12=中指, 13-16=薬指, 17-20=小指）
     const HAND_CONNECTIONS = [
       [0, 1], [1, 2], [2, 3], [3, 4],
       [0, 5], [5, 6], [6, 7], [7, 8],
@@ -835,11 +835,6 @@
       [9, 13], [13, 14], [14, 15], [15, 16],
       [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]
     ];
-
-    // 顔・まぶた・唇の代表的な2D輪郭ループ
-    const FACE_EYE_L_LOOP = [33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7, 33];
-    const FACE_EYE_R_LOOP = [263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249, 263];
-    const FACE_MOUTH_LOOP = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146, 61];
 
     const KEY_JOINT_INDICES = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
 
@@ -958,15 +953,11 @@
       });
     }
 
-    // =========================
-    // 速度適応スムージング（震え抑制）
-    // =========================
     function smoothScalar(prev, next, baseSmoothness, jitterDeadband = 0.002) {
       if (prev === null || prev === undefined || Number.isNaN(prev)) return next;
       const diff = next - prev;
       const absDiff = Math.abs(diff);
       if (absDiff < jitterDeadband) return prev;
-      // 動きが小さいときは強く平滑化し、大きい動きでは追従性を上げる
       const speedFactor = Math.min(1, absDiff * 14);
       const effectiveSmooth = Math.max(0.08, baseSmoothness * (1 - speedFactor * 0.65));
       const alpha = 1 - effectiveSmooth;
@@ -995,7 +986,7 @@
         if (lmW && useWorldDepth && vis >= 0.25) {
           x = (lmW.x + hipCenter2D.x * 0.75) * scale;
           y = (-lmW.y + 1.05 + hipCenter2D.y * 0.65) * scale;
-          z = -lmW.z * scale * 0.75; // 奥行きノイズをやや抑える
+          z = -lmW.z * scale * 0.75;
         } else {
           x = ((lm2.x - 0.5) * 2.0) * scale;
           y = (-(lm2.y - 0.5) * 2.0 + 0.6) * scale;
@@ -1004,7 +995,6 @@
 
         const prev = prevJoints?.[i];
         if (prev && smoothing > 0) {
-          // 視認性が低い点は前フレームを維持しやすくして跳ねを防ぐ
           const adjSmooth = vis < 0.35 ? Math.min(0.95, smoothing + 0.18) : smoothing;
           x = smoothScalar(prev.x, x, adjSmooth, 0.003);
           y = smoothScalar(prev.y, y, adjSmooth, 0.003);
@@ -1031,26 +1021,34 @@
         for (const c of cats) map[c.categoryName] = c.score;
       }
 
-      const rawBlinkL = map.eyeBlinkLeft ?? 0;
-      const rawBlinkR = map.eyeBlinkRight ?? 0;
-      const rawJawOpen = map.jawOpen ?? 0;
-      const rawSmile = ((map.mouthSmileLeft ?? 0) + (map.mouthSmileRight ?? 0)) * 0.5;
+      const blinkL = smoothScalar(prevExpr?.blinkL, map.eyeBlinkLeft ?? 0, smoothing, 0.015);
+      const blinkR = smoothScalar(prevExpr?.blinkR, map.eyeBlinkRight ?? 0, smoothing, 0.015);
+      const jawOpen = smoothScalar(prevExpr?.jawOpen, map.jawOpen ?? 0, smoothing, 0.015);
+      const smile = smoothScalar(prevExpr?.smile, ((map.mouthSmileLeft ?? 0) + (map.mouthSmileRight ?? 0)) * 0.5, smoothing, 0.015);
 
-      const blinkL = smoothScalar(prevExpr?.blinkL, rawBlinkL, smoothing, 0.015);
-      const blinkR = smoothScalar(prevExpr?.blinkR, rawBlinkR, smoothing, 0.015);
-      const jawOpen = smoothScalar(prevExpr?.jawOpen, rawJawOpen, smoothing, 0.015);
-      const smile = smoothScalar(prevExpr?.smile, rawSmile, smoothing, 0.015);
-
-      let smoothedLandmarks = landmarks;
-      if (landmarks && prevExpr?.landmarks && prevExpr.landmarks.length === landmarks.length) {
-        smoothedLandmarks = landmarks.map((pt, idx) => {
-          const p = prevExpr.landmarks[idx];
-          return {
-            x: smoothScalar(p.x, pt.x, smoothing, 0.0012),
-            y: smoothScalar(p.y, pt.y, smoothing, 0.0012),
-            z: smoothScalar(p.z ?? 0, pt.z ?? 0, smoothing, 0.0015)
-          };
-        });
+      // 表示用に目中心と口元（左端61・右端291・上唇13・下唇14）のみ抽出
+      let keyPoints = prevExpr?.keyPoints || null;
+      if (landmarks && landmarks.length > 300) {
+        const pick = (idx) => landmarks[idx];
+        const rawKey = {
+          eyeL: pick(468) || pick(159),
+          eyeR: pick(473) || pick(386),
+          mouthL: pick(61),
+          mouthR: pick(291),
+          mouthTop: pick(13),
+          mouthBot: pick(14)
+        };
+        if (rawKey.mouthL && rawKey.mouthR && rawKey.mouthTop && rawKey.mouthBot) {
+          keyPoints = {};
+          for (const [k, pt] of Object.entries(rawKey)) {
+            if (!pt) continue;
+            const prevPt = prevExpr?.keyPoints?.[k];
+            keyPoints[k] = {
+              x: prevPt ? smoothScalar(prevPt.x, pt.x, smoothing, 0.0015) : pt.x,
+              y: prevPt ? smoothScalar(prevPt.y, pt.y, smoothing, 0.0015) : pt.y
+            };
+          }
+        }
       }
 
       return {
@@ -1058,7 +1056,7 @@
         blinkR: Number(blinkR.toFixed(3)),
         jawOpen: Number(jawOpen.toFixed(3)),
         smile: Number(smile.toFixed(3)),
-        landmarks: smoothedLandmarks
+        keyPoints
       };
     }
 
@@ -1196,7 +1194,7 @@
         }
       }
 
-      async startCamera(videoEl, qualityKey = "low", enableFaceHand = true) {
+      async startCamera(videoEl, qualityKey = "low", enableFaceHand = true, facingMode = "user") {
         this.videoEl = videoEl;
         this.faceHandEnabled = enableFaceHand;
         const preset = QUALITY_PRESETS[qualityKey] || QUALITY_PRESETS.low;
@@ -1205,7 +1203,11 @@
         this.stopStreamOnly();
         try {
           this.stream = await navigator.mediaDevices.getUserMedia({
-            video: { width: { ideal: preset.width }, height: { ideal: preset.height }, facingMode: "user" },
+            video: {
+              width: { ideal: preset.width },
+              height: { ideal: preset.height },
+              facingMode: { ideal: facingMode }
+            },
             audio: false
           });
         } catch {
@@ -1310,24 +1312,28 @@
         }
       }
 
-      // 顔（まぶた・唇）描画
-      const faceLm = frameData?.face?.landmarks;
-      if (faceLm && faceLm.length > 400) {
-        const drawLoop = (indices, color) => {
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 1.6;
+      // 目と口はシンプルな点と線のみ（顔全体に網目や太い唇枠を描かない）
+      const kp = frameData?.face?.keyPoints;
+      if (kp) {
+        ctx.fillStyle = "rgba(250, 204, 21, 0.85)";
+        for (const eyeKey of ["eyeL", "eyeR"]) {
+          if (kp[eyeKey]) {
+            const ePt = toCanvas(kp[eyeKey]);
+            ctx.beginPath();
+            ctx.arc(ePt.x, ePt.y, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        if (kp.mouthL && kp.mouthR) {
+          const mL = toCanvas(kp.mouthL);
+          const mR = toCanvas(kp.mouthR);
+          ctx.strokeStyle = "rgba(147, 197, 253, 0.8)";
+          ctx.lineWidth = 1.4;
           ctx.beginPath();
-          indices.forEach((idx, i) => {
-            if (!faceLm[idx]) return;
-            const pt = toCanvas(faceLm[idx]);
-            if (i === 0) ctx.moveTo(pt.x, pt.y);
-            else ctx.lineTo(pt.x, pt.y);
-          });
+          ctx.moveTo(mL.x, mL.y);
+          ctx.lineTo(mR.x, mR.y);
           ctx.stroke();
-        };
-        drawLoop(FACE_EYE_L_LOOP, "#facc15");
-        drawLoop(FACE_EYE_R_LOOP, "#facc15");
-        drawLoop(FACE_MOUTH_LOOP, "#fb7185");
+        }
       }
 
       // 手の指（21点）描画
@@ -1704,7 +1710,6 @@
             this.boneLines.push(line);
           }
 
-          // 3D手の指（左右各21点）
           this.handPointsGroup = new THREE.Group();
           this.scene.add(this.handPointsGroup);
           this.handSpheres = [];
@@ -1888,7 +1893,6 @@
           line.visible = true;
         }
 
-        // 手の21点を対応する手首位置周辺へ3D配置
         this.handSpheres.forEach((m) => (m.visible = false));
         for (let h = 0; h < Math.min(2, hands.length); h++) {
           const hand = hands[h];
@@ -1921,6 +1925,7 @@
     const state = {
       mode: "IDLE",
       cameraActive: false,
+      facingMode: "user", // "user" (内) | "environment" (外)
       latestJoints3D: null,
       latestFace: null,
       latestHands: [],
@@ -1958,6 +1963,7 @@
       btnSampleMannequin: document.getElementById("btn-sample-mannequin"),
       btnAutoRig: document.getElementById("btn-auto-rig"),
       btnToggleCamera: document.getElementById("btn-toggle-camera"),
+      btnSwitchFacing: document.getElementById("btn-switch-facing"),
       qualitySelect: document.getElementById("quality-select"),
       perfReadout: document.getElementById("perf-readout"),
       cameraStatus: document.getElementById("camera-status"),
@@ -2042,6 +2048,11 @@
       div.textContent = msg;
       els.toastContainer.appendChild(div);
       setTimeout(() => div.remove(), 4200);
+    }
+
+    function updateFacingButtonLabel() {
+      const isEnv = state.facingMode === "environment";
+      els.btnSwitchFacing.textContent = isEnv ? "カメラ切替 (外)" : "カメラ切替 (内)";
     }
 
     function setMode(next) {
@@ -2378,7 +2389,7 @@
     function updateJointInspector(joints3D, face = null, hands = []) {
       const lines = [];
       if (face) {
-        lines.push(`<div class="joint-item"><span>まぶた(L/R)/口</span><span>${Math.round(face.blinkL * 100)}%/${Math.round(face.blinkR * 100)}% / 口${Math.round(face.jawOpen * 100)}%</span></div>`);
+        lines.push(`<div class="joint-item"><span>瞼(L/R)/口</span><span>${Math.round(face.blinkL * 100)}%/${Math.round(face.blinkR * 100)}% / 口${Math.round(face.jawOpen * 100)}%</span></div>`);
       }
       if (hands && hands.length > 0) {
         const handNames = hands.map((h) => `${h.handedness}(21点)`).join(", ");
@@ -2408,6 +2419,19 @@
       }
     }
 
+    async function startCameraWithCurrentSettings() {
+      els.cameraStatus.textContent = "起動中...";
+      await tracker.startCamera(els.video, state.quality, state.enableFaceHand, state.facingMode);
+      els.video.style.transform = state.mirror ? "scaleX(-1)" : "scaleX(1)";
+      state.cameraActive = true;
+      els.cameraPlaceholder.classList.add("hidden");
+      els.cameraStatus.textContent = tracker.poseUnavailable
+        ? `稼働中(骨格推論なし)`
+        : `稼働中 (${state.facingMode === "environment" ? "外" : "内"})`;
+      if (state.mode === "IDLE") setMode("LIVE");
+      syncControls();
+    }
+
     async function handleToggleCamera() {
       if (state.cameraActive) {
         if (state.mode === "RECORDING" || state.mode === "PAUSED") handleStop();
@@ -2422,15 +2446,8 @@
         syncControls();
         return;
       }
-      els.cameraStatus.textContent = "起動中...";
       try {
-        await tracker.startCamera(els.video, state.quality, state.enableFaceHand);
-        els.video.style.transform = state.mirror ? "scaleX(-1)" : "scaleX(1)";
-        state.cameraActive = true;
-        els.cameraPlaceholder.classList.add("hidden");
-        els.cameraStatus.textContent = tracker.poseUnavailable ? "稼働中(骨格推論なし)" : "稼働中";
-        if (state.mode === "IDLE") setMode("LIVE");
-        syncControls();
+        await startCameraWithCurrentSettings();
         showToast("カメラとトラッキングモデルを起動しました。", "success");
       } catch (err) {
         els.cameraStatus.textContent = "エラー";
@@ -2441,6 +2458,26 @@
             : `カメラ起動に失敗しました: ${err?.message || err}`;
         showToast(msg, "error");
         syncControls();
+      }
+    }
+
+    async function handleSwitchFacing() {
+      state.facingMode = state.facingMode === "user" ? "environment" : "user";
+      // 外側カメラは通常鏡像にしない方が見やすいため連動切替
+      state.mirror = state.facingMode === "user";
+      els.chkMirror.checked = state.mirror;
+      els.video.style.transform = state.mirror ? "scaleX(-1)" : "scaleX(1)";
+      updateFacingButtonLabel();
+
+      if (state.cameraActive) {
+        try {
+          await startCameraWithCurrentSettings();
+          showToast(`${state.facingMode === "environment" ? "外側" : "内側"}カメラに切り替えました。`, "info");
+        } catch (err) {
+          showToast(`カメラ切替に失敗しました: ${err?.message || err}`, "error");
+        }
+      } else {
+        showToast(`次回起動時のカメラを「${state.facingMode === "environment" ? "外側" : "内側"}」に設定しました。`, "info");
       }
     }
 
@@ -2660,6 +2697,7 @@
       });
 
       els.btnToggleCamera.addEventListener("click", handleToggleCamera);
+      els.btnSwitchFacing.addEventListener("click", handleSwitchFacing);
       els.btnResetCamera.addEventListener("click", () => viewport?.resetCamera());
       els.chkMirror.addEventListener("change", () => {
         state.mirror = els.chkMirror.checked;
@@ -2775,7 +2813,7 @@
             showLabels: state.showLabels
           });
 
-          const faceLabel = state.latestFace ? `目/口OK` : `目/口-`;
+          const faceLabel = state.latestFace ? `顔/口OK` : `顔/口-`;
           const handLabel = state.latestHands.length ? `指${state.latestHands.length}手` : `指-`;
           els.infoFaceHand.textContent = `${faceLabel} | ${handLabel}`;
 
@@ -2837,6 +2875,7 @@
 
     async function init() {
       bindEvents();
+      updateFacingButtonLabel();
       updateTimelineUI();
       requestAnimationFrame(mainLoop);
 
