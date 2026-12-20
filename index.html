@@ -405,7 +405,7 @@
       cursor: pointer;
       user-select: none;
     }
-    .block-check { display: flex; margin-top: 6px; }
+    .block-check { display: flex; margin-top: 6px; gap: 10px; flex-wrap: wrap; }
 
     .joint-list {
       flex: 1;
@@ -573,7 +573,7 @@
     <main class="workspace">
       <section class="panel panel-left">
         <div class="panel-header">
-          <h2>CAMERA / 2D LANDMARKS</h2>
+          <h2>CAMERA / LANDMARKS</h2>
           <span id="camera-status" class="status-text">待機中</span>
         </div>
         <div class="camera-stage">
@@ -599,7 +599,7 @@
 
       <section class="panel panel-center">
         <div class="panel-header">
-          <h2>3D VIEW (SKELETON &amp; SKINNED MESH)</h2>
+          <h2>3D VIEW (SKELETON, FACE, HANDS &amp; MESH)</h2>
           <div class="panel-actions">
             <label class="checkbox-label" style="margin-right:8px;">
               <input id="chk-show-bones" type="checkbox" checked />
@@ -614,9 +614,9 @@
         </div>
         <div id="three-container" class="three-container"></div>
         <div class="legend-bar">
-          <span class="legend-item"><i class="dot dot-head"></i>頭部</span>
+          <span class="legend-item"><i class="dot dot-head"></i>顔・まぶた・口</span>
           <span class="legend-item"><i class="dot dot-torso"></i>胴体</span>
-          <span class="legend-item"><i class="dot dot-arm"></i>腕</span>
+          <span class="legend-item"><i class="dot dot-arm"></i>腕・指</span>
           <span class="legend-item"><i class="dot dot-leg"></i>脚</span>
           <span class="legend-hint">ドラッグ: 回転 / ホイール: ズーム</span>
         </div>
@@ -709,20 +709,20 @@
             <dl class="kv-grid">
               <dt>検出状態</dt>
               <dd id="info-detected">未検出</dd>
-              <dt>有効ランドマーク</dt>
-              <dd id="info-lm-count">0 / 33</dd>
+              <dt>顔・手トラッキング</dt>
+              <dd id="info-face-hand">目/口: - | 指: -</dd>
               <dt>記録フレーム数</dt>
               <dd id="info-rec-frames">0</dd>
             </dl>
           </div>
 
           <div class="inspector-block">
-            <h3>トラッキング設定</h3>
+            <h3>トラッキング・手ブレ抑制設定</h3>
             <div class="slider-row">
-              <span>スムージング係数</span>
-              <span id="smoothing-val">0.35</span>
+              <span>手ブレ抑制（強め＝震え軽減）</span>
+              <span id="smoothing-val">0.72</span>
             </div>
-            <input id="smoothing-slider" type="range" min="0" max="0.9" step="0.05" value="0.35" />
+            <input id="smoothing-slider" type="range" min="0" max="0.95" step="0.01" value="0.72" />
 
             <div class="slider-row">
               <span>空間スケール</span>
@@ -730,14 +730,20 @@
             </div>
             <input id="scale-slider" type="range" min="0.5" max="3.0" step="0.1" value="1.6" />
 
-            <label class="checkbox-label block-check">
-              <input id="chk-world-depth" type="checkbox" checked />
-              <span>World Landmarks 奥行き活用</span>
-            </label>
+            <div class="block-check">
+              <label class="checkbox-label">
+                <input id="chk-world-depth" type="checkbox" checked />
+                <span>World Landmarks 奥行き</span>
+              </label>
+              <label class="checkbox-label">
+                <input id="chk-face-hand" type="checkbox" checked />
+                <span>目・まぶた・口・指 検出</span>
+              </label>
+            </div>
           </div>
 
           <div class="inspector-block" style="flex:1; display:flex; flex-direction:column;">
-            <h3>33点 推定3D座標</h3>
+            <h3>主要関節・まぶた/口/指 状態</h3>
             <div id="joint-list" class="joint-list">
               <p class="muted-text">ランドマーク検出時に表示します。</p>
             </div>
@@ -821,6 +827,20 @@
       [24, 26, "leg"], [26, 28, "leg"], [28, 30, "leg"], [28, 32, "leg"], [30, 32, "leg"]
     ];
 
+    // 手の21関節接続（0=手首, 1-4=親指, 5-8=人差指, 9-12=中指, 13-16=薬指, 17-20=小指）
+    const HAND_CONNECTIONS = [
+      [0, 1], [1, 2], [2, 3], [3, 4],
+      [0, 5], [5, 6], [6, 7], [7, 8],
+      [5, 9], [9, 10], [10, 11], [11, 12],
+      [9, 13], [13, 14], [14, 15], [15, 16],
+      [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]
+    ];
+
+    // 顔・まぶた・唇の代表的な2D輪郭ループ
+    const FACE_EYE_L_LOOP = [33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7, 33];
+    const FACE_EYE_R_LOOP = [263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249, 263];
+    const FACE_MOUTH_LOOP = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146, 61];
+
     const KEY_JOINT_INDICES = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
 
     const RIG_BONE_DEFS = [
@@ -848,6 +868,8 @@
     let FBXLoader = null;
     let GLTFLoader = null;
     let PoseLandmarker = null;
+    let FaceLandmarker = null;
+    let HandLandmarker = null;
     let FilesetResolver = null;
     let libsReady = false;
     let libsErrorMsg = "";
@@ -868,6 +890,8 @@
         FBXLoader = fbxMod.FBXLoader;
         GLTFLoader = gltfMod.GLTFLoader;
         PoseLandmarker = mpMod.PoseLandmarker;
+        FaceLandmarker = mpMod.FaceLandmarker;
+        HandLandmarker = mpMod.HandLandmarker;
         FilesetResolver = mpMod.FilesetResolver;
         libsReady = true;
       } catch (err) {
@@ -934,8 +958,23 @@
       });
     }
 
+    // =========================
+    // 速度適応スムージング（震え抑制）
+    // =========================
+    function smoothScalar(prev, next, baseSmoothness, jitterDeadband = 0.002) {
+      if (prev === null || prev === undefined || Number.isNaN(prev)) return next;
+      const diff = next - prev;
+      const absDiff = Math.abs(diff);
+      if (absDiff < jitterDeadband) return prev;
+      // 動きが小さいときは強く平滑化し、大きい動きでは追従性を上げる
+      const speedFactor = Math.min(1, absDiff * 14);
+      const effectiveSmooth = Math.max(0.08, baseSmoothness * (1 - speedFactor * 0.65));
+      const alpha = 1 - effectiveSmooth;
+      return prev + diff * alpha;
+    }
+
     function build3DJointsFromLandmarks(landmarks2D, worldLandmarks, options = {}) {
-      const { scale = 1.6, useWorldDepth = true, prevJoints = null, smoothing = 0.35 } = options;
+      const { scale = 1.6, useWorldDepth = true, prevJoints = null, smoothing = 0.72 } = options;
       if (!landmarks2D || landmarks2D.length < 33) return null;
       const hasWorld = Array.isArray(worldLandmarks) && worldLandmarks.length >= 33;
 
@@ -950,101 +989,219 @@
       for (let i = 0; i < 33; i++) {
         const lm2 = landmarks2D[i];
         const lmW = hasWorld ? worldLandmarks[i] : null;
+        const vis = lm2.visibility ?? lmW?.visibility ?? 1;
+
         let x, y, z;
-        if (lmW && useWorldDepth) {
+        if (lmW && useWorldDepth && vis >= 0.25) {
           x = (lmW.x + hipCenter2D.x * 0.75) * scale;
           y = (-lmW.y + 1.05 + hipCenter2D.y * 0.65) * scale;
-          z = -lmW.z * scale;
+          z = -lmW.z * scale * 0.75; // 奥行きノイズをやや抑える
         } else {
           x = ((lm2.x - 0.5) * 2.0) * scale;
           y = (-(lm2.y - 0.5) * 2.0 + 0.6) * scale;
-          z = (-(lm2.z || 0)) * scale;
+          z = (-(lm2.z || 0)) * scale * 0.6;
         }
 
-        if (prevJoints && prevJoints[i] && smoothing > 0) {
-          const alpha = 1 - smoothing;
-          x = prevJoints[i].x + (x - prevJoints[i].x) * alpha;
-          y = prevJoints[i].y + (y - prevJoints[i].y) * alpha;
-          z = prevJoints[i].z + (z - prevJoints[i].z) * alpha;
+        const prev = prevJoints?.[i];
+        if (prev && smoothing > 0) {
+          // 視認性が低い点は前フレームを維持しやすくして跳ねを防ぐ
+          const adjSmooth = vis < 0.35 ? Math.min(0.95, smoothing + 0.18) : smoothing;
+          x = smoothScalar(prev.x, x, adjSmooth, 0.003);
+          y = smoothScalar(prev.y, y, adjSmooth, 0.003);
+          z = smoothScalar(prev.z, z, adjSmooth, 0.004);
         }
 
         result[i] = {
           x: Number(x.toFixed(4)),
           y: Number(y.toFixed(4)),
           z: Number(z.toFixed(4)),
-          visibility: Number((lm2.visibility ?? lmW?.visibility ?? 1).toFixed(3))
+          visibility: Number(vis.toFixed(3))
         };
       }
       return result;
     }
 
+    function extractFaceExpression(faceResult, prevExpr = null, smoothing = 0.72) {
+      const landmarks = faceResult?.faceLandmarks?.[0] || null;
+      const cats = faceResult?.faceBlendshapes?.[0]?.categories || null;
+      if (!landmarks && !cats) return null;
+
+      const map = {};
+      if (cats) {
+        for (const c of cats) map[c.categoryName] = c.score;
+      }
+
+      const rawBlinkL = map.eyeBlinkLeft ?? 0;
+      const rawBlinkR = map.eyeBlinkRight ?? 0;
+      const rawJawOpen = map.jawOpen ?? 0;
+      const rawSmile = ((map.mouthSmileLeft ?? 0) + (map.mouthSmileRight ?? 0)) * 0.5;
+
+      const blinkL = smoothScalar(prevExpr?.blinkL, rawBlinkL, smoothing, 0.015);
+      const blinkR = smoothScalar(prevExpr?.blinkR, rawBlinkR, smoothing, 0.015);
+      const jawOpen = smoothScalar(prevExpr?.jawOpen, rawJawOpen, smoothing, 0.015);
+      const smile = smoothScalar(prevExpr?.smile, rawSmile, smoothing, 0.015);
+
+      let smoothedLandmarks = landmarks;
+      if (landmarks && prevExpr?.landmarks && prevExpr.landmarks.length === landmarks.length) {
+        smoothedLandmarks = landmarks.map((pt, idx) => {
+          const p = prevExpr.landmarks[idx];
+          return {
+            x: smoothScalar(p.x, pt.x, smoothing, 0.0012),
+            y: smoothScalar(p.y, pt.y, smoothing, 0.0012),
+            z: smoothScalar(p.z ?? 0, pt.z ?? 0, smoothing, 0.0015)
+          };
+        });
+      }
+
+      return {
+        blinkL: Number(blinkL.toFixed(3)),
+        blinkR: Number(blinkR.toFixed(3)),
+        jawOpen: Number(jawOpen.toFixed(3)),
+        smile: Number(smile.toFixed(3)),
+        landmarks: smoothedLandmarks
+      };
+    }
+
+    function extractHands(handResult, prevHands = null, smoothing = 0.72) {
+      const multiLm = handResult?.landmarks || [];
+      const handednessList = handResult?.handedness || [];
+      if (!multiLm.length) return [];
+
+      const out = [];
+      for (let h = 0; h < multiLm.length; h++) {
+        const rawPts = multiLm[h];
+        const label = handednessList[h]?.[0]?.categoryName || (h === 0 ? "Left" : "Right");
+        const prevHand = prevHands?.find((item) => item.handedness === label);
+
+        const pts = rawPts.map((pt, idx) => {
+          const prevPt = prevHand?.landmarks?.[idx];
+          return {
+            x: prevPt ? smoothScalar(prevPt.x, pt.x, smoothing, 0.0015) : pt.x,
+            y: prevPt ? smoothScalar(prevPt.y, pt.y, smoothing, 0.0015) : pt.y,
+            z: prevPt ? smoothScalar(prevPt.z ?? 0, pt.z ?? 0, smoothing, 0.002) : (pt.z ?? 0)
+          };
+        });
+
+        out.push({ handedness: label, landmarks: pts });
+      }
+      return out;
+    }
+
     const WASM_ROOT = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm";
     const MODEL_URLS = {
       lite: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
-      full: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task"
+      full: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
+      face: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+      hand: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
     };
     const QUALITY_PRESETS = {
-      low: { model: "lite", width: 640, height: 480, minConfidence: 0.45 },
-      medium: { model: "lite", width: 1280, height: 720, minConfidence: 0.5 },
-      high: { model: "full", width: 1280, height: 720, minConfidence: 0.55 }
+      low: { model: "lite", width: 640, height: 480, minConfidence: 0.5 },
+      medium: { model: "lite", width: 1280, height: 720, minConfidence: 0.55 },
+      high: { model: "full", width: 1280, height: 720, minConfidence: 0.6 }
     };
 
     class PoseTracker {
       constructor() {
-        this.landmarker = null;
+        this.poseLandmarker = null;
+        this.faceLandmarker = null;
+        this.handLandmarker = null;
         this.currentModelKey = null;
+        this.faceHandEnabled = true;
         this.stream = null;
         this.videoEl = null;
         this.isRunning = false;
         this.lastVideoTime = -1;
         this.lastInferenceMs = 0;
         this.poseUnavailable = false;
+        this.faceHandUnavailable = false;
       }
 
-      async initLandmarker(modelKey = "lite", minConfidence = 0.5) {
-        if (!PoseLandmarker || !FilesetResolver) {
+      async createWithDelegate(createFn, baseOpts) {
+        try {
+          return await createFn({ ...baseOpts, baseOptions: { ...baseOpts.baseOptions, delegate: "GPU" } });
+        } catch {
+          return await createFn({ ...baseOpts, baseOptions: { ...baseOpts.baseOptions, delegate: "CPU" } });
+        }
+      }
+
+      async initLandmarkers(modelKey = "lite", minConfidence = 0.5, enableFaceHand = true) {
+        if (!FilesetResolver) {
           this.poseUnavailable = true;
+          this.faceHandUnavailable = true;
           return;
         }
-        if (this.landmarker && this.currentModelKey === modelKey) return;
-        if (this.landmarker) {
-          this.landmarker.close();
-          this.landmarker = null;
-        }
-        try {
-          const vision = await FilesetResolver.forVisionTasks(WASM_ROOT);
-          const modelAssetPath = MODEL_URLS[modelKey] || MODEL_URLS.lite;
-          try {
-            this.landmarker = await PoseLandmarker.createFromOptions(vision, {
-              baseOptions: { modelAssetPath, delegate: "GPU" },
-              runningMode: "VIDEO",
-              numPoses: 1,
-              minPoseDetectionConfidence: minConfidence,
-              minPosePresenceConfidence: minConfidence,
-              minTrackingConfidence: minConfidence
-            });
-          } catch {
-            this.landmarker = await PoseLandmarker.createFromOptions(vision, {
-              baseOptions: { modelAssetPath, delegate: "CPU" },
-              runningMode: "VIDEO",
-              numPoses: 1,
-              minPoseDetectionConfidence: minConfidence,
-              minPosePresenceConfidence: minConfidence,
-              minTrackingConfidence: minConfidence
-            });
+        const vision = await FilesetResolver.forVisionTasks(WASM_ROOT);
+
+        if (PoseLandmarker && (!this.poseLandmarker || this.currentModelKey !== modelKey)) {
+          if (this.poseLandmarker) {
+            this.poseLandmarker.close();
+            this.poseLandmarker = null;
           }
-          this.currentModelKey = modelKey;
-          this.poseUnavailable = false;
-        } catch {
-          this.poseUnavailable = true;
+          try {
+            const modelAssetPath = MODEL_URLS[modelKey] || MODEL_URLS.lite;
+            this.poseLandmarker = await this.createWithDelegate(
+              (opts) => PoseLandmarker.createFromOptions(vision, opts),
+              {
+                baseOptions: { modelAssetPath },
+                runningMode: "VIDEO",
+                numPoses: 1,
+                minPoseDetectionConfidence: minConfidence,
+                minPosePresenceConfidence: minConfidence,
+                minTrackingConfidence: minConfidence
+              }
+            );
+            this.currentModelKey = modelKey;
+            this.poseUnavailable = false;
+          } catch {
+            this.poseUnavailable = true;
+          }
+        }
+
+        if (enableFaceHand) {
+          if (FaceLandmarker && !this.faceLandmarker) {
+            try {
+              this.faceLandmarker = await this.createWithDelegate(
+                (opts) => FaceLandmarker.createFromOptions(vision, opts),
+                {
+                  baseOptions: { modelAssetPath: MODEL_URLS.face },
+                  runningMode: "VIDEO",
+                  numFaces: 1,
+                  outputFaceBlendshapes: true,
+                  minFaceDetectionConfidence: 0.5,
+                  minFacePresenceConfidence: 0.5,
+                  minTrackingConfidence: 0.5
+                }
+              );
+            } catch {
+              this.faceHandUnavailable = true;
+            }
+          }
+          if (HandLandmarker && !this.handLandmarker) {
+            try {
+              this.handLandmarker = await this.createWithDelegate(
+                (opts) => HandLandmarker.createFromOptions(vision, opts),
+                {
+                  baseOptions: { modelAssetPath: MODEL_URLS.hand },
+                  runningMode: "VIDEO",
+                  numHands: 2,
+                  minHandDetectionConfidence: 0.5,
+                  minHandPresenceConfidence: 0.5,
+                  minTrackingConfidence: 0.5
+                }
+              );
+            } catch {
+              this.faceHandUnavailable = true;
+            }
+          }
         }
       }
 
-      async startCamera(videoEl, qualityKey = "low") {
+      async startCamera(videoEl, qualityKey = "low", enableFaceHand = true) {
         this.videoEl = videoEl;
+        this.faceHandEnabled = enableFaceHand;
         const preset = QUALITY_PRESETS[qualityKey] || QUALITY_PRESETS.low;
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("UNSUPPORTED_CAMERA_API");
-        await this.initLandmarker(preset.model, preset.minConfidence);
+        await this.initLandmarkers(preset.model, preset.minConfidence, enableFaceHand);
         this.stopStreamOnly();
         try {
           this.stream = await navigator.mediaDevices.getUserMedia({
@@ -1077,21 +1234,35 @@
         if (!this.isRunning || !this.videoEl || this.videoEl.readyState < 2) return null;
         if (this.videoEl.currentTime === this.lastVideoTime) return null;
         this.lastVideoTime = this.videoEl.currentTime;
-        if (!this.landmarker) {
-          return { landmarks2D: null, worldLandmarks: null, inferenceMs: 0 };
-        }
+
         const t0 = performance.now();
-        const res = this.landmarker.detectForVideo(this.videoEl, nowMs);
+        let landmarks2D = null;
+        let worldLandmarks = null;
+        if (this.poseLandmarker) {
+          const res = this.poseLandmarker.detectForVideo(this.videoEl, nowMs);
+          landmarks2D = res?.landmarks?.[0] || null;
+          worldLandmarks = res?.worldLandmarks?.[0] || null;
+        }
+
+        let faceResult = null;
+        let handResult = null;
+        if (this.faceHandEnabled) {
+          if (this.faceLandmarker) faceResult = this.faceLandmarker.detectForVideo(this.videoEl, nowMs);
+          if (this.handLandmarker) handResult = this.handLandmarker.detectForVideo(this.videoEl, nowMs);
+        }
+
         this.lastInferenceMs = performance.now() - t0;
         return {
-          landmarks2D: res?.landmarks?.[0] || null,
-          worldLandmarks: res?.worldLandmarks?.[0] || null,
+          landmarks2D,
+          worldLandmarks,
+          faceResult,
+          handResult,
           inferenceMs: this.lastInferenceMs
         };
       }
     }
 
-    function draw2DOverlay(canvas, videoEl, landmarks2D, options = {}) {
+    function draw2DOverlay(canvas, videoEl, frameData, options = {}) {
       if (!canvas) return;
       const ctx = canvas.getContext("2d");
       const rect = canvas.getBoundingClientRect();
@@ -1102,7 +1273,7 @@
         canvas.height = targetH;
       }
       ctx.clearRect(0, 0, targetW, targetH);
-      if (!landmarks2D || landmarks2D.length < 33 || !videoEl?.videoWidth) return;
+      if (!videoEl?.videoWidth) return;
 
       const { mirror = true, showLabels = false } = options;
       const vidRatio = videoEl.videoWidth / videoEl.videoHeight;
@@ -1118,21 +1289,62 @@
         y: offsetY + lm.y * drawH
       });
 
-      ctx.lineWidth = 2;
-      for (const [a, b, group] of SKELETON_CONNECTIONS) {
-        const pA = toCanvas(landmarks2D[a]);
-        const pB = toCanvas(landmarks2D[b]);
-        ctx.strokeStyle = GROUP_HEX[group] || "#38bdf8";
-        ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
+      const landmarks2D = frameData?.landmarks2D;
+      if (landmarks2D && landmarks2D.length >= 33) {
+        ctx.lineWidth = 2;
+        for (const [a, b, group] of SKELETON_CONNECTIONS) {
+          const pA = toCanvas(landmarks2D[a]);
+          const pB = toCanvas(landmarks2D[b]);
+          ctx.strokeStyle = GROUP_HEX[group] || "#38bdf8";
+          ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
+        }
+        for (let i = 0; i < 33; i++) {
+          const p = toCanvas(landmarks2D[i]);
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill();
+          if (showLabels) {
+            ctx.font = "10px monospace";
+            ctx.fillStyle = "#e6edf7";
+            ctx.fillText(String(i), p.x + 4, p.y - 3);
+          }
+        }
       }
-      for (let i = 0; i < 33; i++) {
-        const p = toCanvas(landmarks2D[i]);
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath(); ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2); ctx.fill();
-        if (showLabels) {
-          ctx.font = "10px monospace";
-          ctx.fillStyle = "#e6edf7";
-          ctx.fillText(String(i), p.x + 4, p.y - 3);
+
+      // 顔（まぶた・唇）描画
+      const faceLm = frameData?.face?.landmarks;
+      if (faceLm && faceLm.length > 400) {
+        const drawLoop = (indices, color) => {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          indices.forEach((idx, i) => {
+            if (!faceLm[idx]) return;
+            const pt = toCanvas(faceLm[idx]);
+            if (i === 0) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x, pt.y);
+          });
+          ctx.stroke();
+        };
+        drawLoop(FACE_EYE_L_LOOP, "#facc15");
+        drawLoop(FACE_EYE_R_LOOP, "#facc15");
+        drawLoop(FACE_MOUTH_LOOP, "#fb7185");
+      }
+
+      // 手の指（21点）描画
+      const hands = frameData?.hands || [];
+      for (const hand of hands) {
+        if (!hand?.landmarks || hand.landmarks.length < 21) continue;
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 1.8;
+        for (const [a, b] of HAND_CONNECTIONS) {
+          const pA = toCanvas(hand.landmarks[a]);
+          const pB = toCanvas(hand.landmarks[b]);
+          ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
+        }
+        for (let i = 0; i < 21; i++) {
+          const pt = toCanvas(hand.landmarks[i]);
+          ctx.fillStyle = i % 4 === 0 ? "#facc15" : "#e6edf7";
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2); ctx.fill();
         }
       }
     }
@@ -1399,13 +1611,12 @@
         rootBone.userData.restWorldPos.z + moveDelta.z * 0.65
       );
 
-      const upAxis = new THREE.Vector3(0, 1, 0);
-      const aimBone = (boneName, dirVec, restDirVec = upAxis) => {
+      const aimBone = (boneName, dirVec, restDirVec) => {
         const bone = boneMap[boneName];
         if (!bone || dirVec.lengthSq() < 1e-6) return;
         const targetDir = dirVec.clone().normalize();
         const q = new THREE.Quaternion().setFromUnitVectors(restDirVec.clone().normalize(), targetDir);
-        bone.quaternion.slerp(q, 0.55);
+        bone.quaternion.slerp(q, 0.35);
       };
 
       aimBone("chest", shoCenter.clone().sub(hipCenter), new THREE.Vector3(0, 1, 0));
@@ -1471,12 +1682,12 @@
           this.scene.add(this.skeletonGroup);
 
           this.jointMeshes = [];
-          const sphereGeo = new THREE.SphereGeometry(0.045, 14, 10);
+          const sphereGeo = new THREE.SphereGeometry(0.036, 12, 10);
           for (let i = 0; i < 33; i++) {
             const group = LANDMARK_GROUPS[i] || "torso";
             const mat = new THREE.MeshStandardMaterial({ color: GROUP_COLORS[group] ?? 0x38bdf8, roughness: 0.35 });
             const mesh = new THREE.Mesh(sphereGeo, mat);
-            mesh.scale.setScalar(i === 0 ? 1.5 : 1.0);
+            mesh.scale.setScalar(i === 0 ? 1.3 : 1.0);
             mesh.visible = false;
             this.skeletonGroup.add(mesh);
             this.jointMeshes.push(mesh);
@@ -1491,6 +1702,19 @@
             line.visible = false;
             this.skeletonGroup.add(line);
             this.boneLines.push(line);
+          }
+
+          // 3D手の指（左右各21点）
+          this.handPointsGroup = new THREE.Group();
+          this.scene.add(this.handPointsGroup);
+          this.handSpheres = [];
+          const fingerGeo = new THREE.SphereGeometry(0.015, 8, 8);
+          const fingerMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+          for (let i = 0; i < 42; i++) {
+            const m = new THREE.Mesh(fingerGeo, fingerMat);
+            m.visible = false;
+            this.handPointsGroup.add(m);
+            this.handSpheres.push(m);
           }
 
           this.rigRootGroup = new THREE.Group();
@@ -1635,17 +1859,18 @@
         this.controls.update();
       }
 
-      updateJoints(joints3D) {
+      updateMotionScene(joints3D, hands = [], scale = 1.6) {
         if (!this.enabled) return;
         if (!joints3D || joints3D.length < 33) {
           this.jointMeshes.forEach((m) => (m.visible = false));
           this.boneLines.forEach((l) => (l.visible = false));
+          this.handSpheres.forEach((m) => (m.visible = false));
           return;
         }
         for (let i = 0; i < 33; i++) {
           const pt = joints3D[i];
           const m = this.jointMeshes[i];
-          if (!pt || (pt.visibility !== undefined && pt.visibility < 0.2)) {
+          if (!pt || (pt.visibility !== undefined && pt.visibility < 0.25)) {
             m.visible = false;
           } else {
             m.position.set(pt.x, pt.y, pt.z);
@@ -1662,6 +1887,27 @@
           attr.needsUpdate = true;
           line.visible = true;
         }
+
+        // 手の21点を対応する手首位置周辺へ3D配置
+        this.handSpheres.forEach((m) => (m.visible = false));
+        for (let h = 0; h < Math.min(2, hands.length); h++) {
+          const hand = hands[h];
+          if (!hand?.landmarks || hand.landmarks.length < 21) continue;
+          const wristJoint = hand.handedness === "Right" ? joints3D[16] : joints3D[15];
+          if (!wristJoint) continue;
+          const baseWrist = hand.landmarks[0];
+          const offsetBase = h * 21;
+          for (let k = 0; k < 21; k++) {
+            const pt = hand.landmarks[k];
+            const sphere = this.handSpheres[offsetBase + k];
+            if (!sphere) continue;
+            const dx = (pt.x - baseWrist.x) * scale * 1.4;
+            const dy = -(pt.y - baseWrist.y) * scale * 1.4;
+            const dz = -((pt.z ?? 0) - (baseWrist.z ?? 0)) * scale * 1.4;
+            sphere.position.set(wristJoint.x + dx, wristJoint.y + dy, wristJoint.z + dz);
+            sphere.visible = true;
+          }
+        }
       }
 
       render() {
@@ -1676,6 +1922,8 @@
       mode: "IDLE",
       cameraActive: false,
       latestJoints3D: null,
+      latestFace: null,
+      latestHands: [],
       recordedFrames: [],
       recordStartMs: 0,
       recordPausedAccumMs: 0,
@@ -1684,9 +1932,10 @@
       playIndex: 0,
       lastPlayTickMs: 0,
       playbackSpeed: 1.0,
-      smoothing: 0.35,
+      smoothing: 0.72,
       scale: 1.6,
       useWorldDepth: true,
+      enableFaceHand: true,
       mirror: true,
       showLabels: false,
       quality: "low",
@@ -1752,13 +2001,14 @@
       btnExportJson: document.getElementById("btn-export-json"),
       btnDeleteProject: document.getElementById("btn-delete-project"),
       infoDetected: document.getElementById("info-detected"),
-      infoLmCount: document.getElementById("info-lm-count"),
+      infoFaceHand: document.getElementById("info-face-hand"),
       infoRecFrames: document.getElementById("info-rec-frames"),
       smoothingSlider: document.getElementById("smoothing-slider"),
       smoothingVal: document.getElementById("smoothing-val"),
       scaleSlider: document.getElementById("scale-slider"),
       scaleVal: document.getElementById("scale-val"),
       chkWorldDepth: document.getElementById("chk-world-depth"),
+      chkFaceHand: document.getElementById("chk-face-hand"),
       jointList: document.getElementById("joint-list"),
 
       btnRecord: document.getElementById("btn-record"),
@@ -2125,23 +2375,36 @@
       ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.stroke();
     }
 
-    function updateJointInspector(joints3D) {
-      if (!joints3D || joints3D.length < 33) {
+    function updateJointInspector(joints3D, face = null, hands = []) {
+      const lines = [];
+      if (face) {
+        lines.push(`<div class="joint-item"><span>まぶた(L/R)/口</span><span>${Math.round(face.blinkL * 100)}%/${Math.round(face.blinkR * 100)}% / 口${Math.round(face.jawOpen * 100)}%</span></div>`);
+      }
+      if (hands && hands.length > 0) {
+        const handNames = hands.map((h) => `${h.handedness}(21点)`).join(", ");
+        lines.push(`<div class="joint-item"><span>指トラッキング</span><span>${handNames}</span></div>`);
+      }
+      if (joints3D && joints3D.length >= 33) {
+        for (const idx of KEY_JOINT_INDICES) {
+          const p = joints3D[idx];
+          lines.push(`<div class="joint-item"><span>${idx}:${POSE_LANDMARK_NAMES[idx]}</span><span>${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}</span></div>`);
+        }
+      }
+      if (!lines.length) {
         els.jointList.innerHTML = '<p class="muted-text">ランドマーク検出時に表示します。</p>';
         return;
       }
-      els.jointList.innerHTML = KEY_JOINT_INDICES.map((idx) => {
-        const p = joints3D[idx];
-        return `<div class="joint-item"><span>${idx}:${POSE_LANDMARK_NAMES[idx]}</span><span>${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}</span></div>`;
-      }).join("");
+      els.jointList.innerHTML = lines.join("");
     }
 
     function applyFrameToScene(frame) {
-      if (!frame?.joints3D) return;
-      state.latestJoints3D = frame.joints3D;
-      viewport?.updateJoints(frame.joints3D);
-      if (state.rigged && state.applyMotionToRig) {
-        applyMotionToRigBones(frame.joints3D, state.rigged);
+      if (!frame) return;
+      if (frame.joints3D) {
+        state.latestJoints3D = frame.joints3D;
+        viewport?.updateMotionScene(frame.joints3D, frame.hands || [], state.scale);
+        if (state.rigged && state.applyMotionToRig) {
+          applyMotionToRigBones(frame.joints3D, state.rigged);
+        }
       }
     }
 
@@ -2161,18 +2424,14 @@
       }
       els.cameraStatus.textContent = "起動中...";
       try {
-        await tracker.startCamera(els.video, state.quality);
+        await tracker.startCamera(els.video, state.quality, state.enableFaceHand);
         els.video.style.transform = state.mirror ? "scaleX(-1)" : "scaleX(1)";
         state.cameraActive = true;
         els.cameraPlaceholder.classList.add("hidden");
         els.cameraStatus.textContent = tracker.poseUnavailable ? "稼働中(骨格推論なし)" : "稼働中";
         if (state.mode === "IDLE") setMode("LIVE");
         syncControls();
-        if (tracker.poseUnavailable) {
-          showToast("カメラを起動しました（PoseLandmarker読込失敗のため映像・録画のみ利用可能）。", "warn");
-        } else {
-          showToast("カメラとPose Landmarkerを起動しました。", "success");
-        }
+        showToast("カメラとトラッキングモデルを起動しました。", "success");
       } catch (err) {
         els.cameraStatus.textContent = "エラー";
         const msg = err?.name === "NotAllowedError"
@@ -2417,6 +2676,16 @@
         els.scaleVal.textContent = state.scale.toFixed(2);
       });
       els.chkWorldDepth.addEventListener("change", () => { state.useWorldDepth = els.chkWorldDepth.checked; });
+      els.chkFaceHand.addEventListener("change", async () => {
+        state.enableFaceHand = els.chkFaceHand.checked;
+        if (state.cameraActive) {
+          await tracker.initLandmarkers(
+            (QUALITY_PRESETS[state.quality] || QUALITY_PRESETS.low).model,
+            (QUALITY_PRESETS[state.quality] || QUALITY_PRESETS.low).minConfidence,
+            state.enableFaceHand
+          );
+        }
+      });
 
       els.qualitySelect.addEventListener("change", async () => {
         state.quality = els.qualitySelect.value;
@@ -2470,47 +2739,73 @@
       if (state.cameraActive && state.mode !== "PLAYING") {
         const det = tracker.detectFrame(nowMs);
         if (det) {
-          if (det.landmarks2D?.length >= 33) {
-            const joints3D = build3DJointsFromLandmarks(det.landmarks2D, det.worldLandmarks, {
+          const face = state.enableFaceHand
+            ? extractFaceExpression(det.faceResult, state.latestFace, state.smoothing)
+            : null;
+          const hands = state.enableFaceHand
+            ? extractHands(det.handResult, state.latestHands, state.smoothing)
+            : [];
+
+          if (face) state.latestFace = face;
+          else if (!state.enableFaceHand) state.latestFace = null;
+          state.latestHands = hands;
+
+          const hasPose = Boolean(det.landmarks2D?.length >= 33);
+          let joints3D = state.latestJoints3D;
+          if (hasPose) {
+            joints3D = build3DJointsFromLandmarks(det.landmarks2D, det.worldLandmarks, {
               scale: state.scale,
               useWorldDepth: state.useWorldDepth,
               prevJoints: state.latestJoints3D,
               smoothing: state.smoothing
             });
             state.latestJoints3D = joints3D;
-            viewport?.updateJoints(joints3D);
             if (state.rigged && state.applyMotionToRig) {
               applyMotionToRigBones(joints3D, state.rigged);
             }
+          }
 
-            els.trackingState.textContent = "トラッキング: 検出中 (33点)";
+          viewport?.updateMotionScene(joints3D, hands, state.scale);
+          draw2DOverlay(els.overlayCanvas, els.video, {
+            landmarks2D: det.landmarks2D,
+            face: state.latestFace,
+            hands: state.latestHands
+          }, {
+            mirror: state.mirror,
+            showLabels: state.showLabels
+          });
+
+          const faceLabel = state.latestFace ? `目/口OK` : `目/口-`;
+          const handLabel = state.latestHands.length ? `指${state.latestHands.length}手` : `指-`;
+          els.infoFaceHand.textContent = `${faceLabel} | ${handLabel}`;
+
+          if (hasPose || state.latestFace || state.latestHands.length) {
+            els.trackingState.textContent = `トラッキング: 検出中 (${faceLabel}, ${handLabel})`;
             els.trackingState.className = "badge-neutral badge-tracked";
-            els.infoDetected.textContent = "人物検出中";
-            els.infoLmCount.textContent = `${det.landmarks2D.length} / 33`;
-
-            draw2DOverlay(els.overlayCanvas, els.video, det.landmarks2D, {
-              mirror: state.mirror,
-              showLabels: state.showLabels
-            });
-
-            if (state.mode === "RECORDING") {
-              const tsMs = Math.max(0, Math.round(nowMs - state.recordStartMs - state.recordPausedAccumMs));
-              state.recordedFrames.push({ timestampMs: tsMs, joints3D, landmarks2D: det.landmarks2D });
-              state.playIndex = state.recordedFrames.length - 1;
-              els.infoRecFrames.textContent = String(state.recordedFrames.length);
-              updateTimelineUI();
-            }
-
-            if (nowMs - lastInspectorMs > 120) {
-              lastInspectorMs = nowMs;
-              updateJointInspector(joints3D);
-            }
+            els.infoDetected.textContent = hasPose ? "全身検出中" : "顔・手検出中";
           } else {
-            draw2DOverlay(els.overlayCanvas, els.video, null);
             els.trackingState.textContent = tracker.poseUnavailable ? "トラッキング: 推論利用不可" : "トラッキング: 再認識待機中";
             els.trackingState.className = "badge-neutral";
             els.infoDetected.textContent = "未検出（再探索中）";
-            els.infoLmCount.textContent = "0 / 33";
+          }
+
+          if (state.mode === "RECORDING" && joints3D) {
+            const tsMs = Math.max(0, Math.round(nowMs - state.recordStartMs - state.recordPausedAccumMs));
+            state.recordedFrames.push({
+              timestampMs: tsMs,
+              joints3D,
+              landmarks2D: det.landmarks2D || null,
+              face: state.latestFace,
+              hands: state.latestHands
+            });
+            state.playIndex = state.recordedFrames.length - 1;
+            els.infoRecFrames.textContent = String(state.recordedFrames.length);
+            updateTimelineUI();
+          }
+
+          if (nowMs - lastInspectorMs > 120) {
+            lastInspectorMs = nowMs;
+            updateJointInspector(joints3D, state.latestFace, state.latestHands);
           }
         }
       }
@@ -2523,12 +2818,13 @@
         while (state.playIndex < frames.length - 1 && frames[state.playIndex + 1].timestampMs <= targetTs) {
           state.playIndex++;
         }
-        applyFrameToScene(frames[state.playIndex]);
+        const curFrame = frames[state.playIndex];
+        applyFrameToScene(curFrame);
         updateTimelineUI();
 
         if (nowMs - lastInspectorMs > 120) {
           lastInspectorMs = nowMs;
-          updateJointInspector(frames[state.playIndex].joints3D);
+          updateJointInspector(curFrame.joints3D, curFrame.face || null, curFrame.hands || []);
         }
         if (state.playIndex >= frames.length - 1) {
           setMode(state.cameraActive ? "LIVE" : "IDLE");
