@@ -580,7 +580,7 @@
       <canvas id="overlay-canvas" class="overlay-canvas"></canvas>
       <div id="camera-placeholder" class="camera-placeholder">
         <p class="placeholder-title">FULLSCREEN MOTION STAGE</p>
-        <p class="placeholder-sub">背骨1本の棒人間・5本指・瞼（まばたき）＆目線（視線方向）をトラッキングします。</p>
+        <p class="placeholder-sub">背骨1本の棒人間・頭・5本指トラッキング（顔付近の瞼＆目線はON/OFF切替可能）。</p>
       </div>
     </section>
 
@@ -614,7 +614,7 @@
       </div>
     </header>
 
-    <!-- 右上3Dモデル／5本指棒人間ウィンドウ -->
+    <!-- 右上3Dモデル／棒人間ウィンドウ -->
     <section id="pip-3d-window" class="pip-3d-window">
       <div id="pip-drag-handle" class="pip-header">
         <span class="pip-title">3D STICKMAN &amp; MODEL</span>
@@ -634,14 +634,14 @@
       <div id="three-container" class="three-container"></div>
       <div class="pip-footer">
         <span id="camera-status">待機中</span>
-        <span>背骨棒人間 / 5本指</span>
+        <span>背骨・頭・5本指</span>
       </div>
     </section>
 
-    <!-- 左下カメラHUD（瞼・目線ステータス表示付き） -->
+    <!-- 左下カメラHUD -->
     <div class="floating-cam-hud">
       <span id="tracking-state" class="badge-neutral">トラッキング: 未検出</span>
-      <span id="gaze-badge" class="badge-neutral">目線: - / 瞼: -</span>
+      <span id="gaze-badge" class="badge-neutral">顔付近: OFF</span>
       <label class="checkbox-label">
         <input id="chk-mirror" type="checkbox" checked />
         <span>左右反転</span>
@@ -725,7 +725,7 @@
             </div>
             <dl class="kv-grid">
               <dt>検出状態</dt><dd id="info-detected">未検出</dd>
-              <dt>瞼・目線 / 指</dt><dd id="info-face-hand">瞼: - / 指: -</dd>
+              <dt>顔付近 / 指</dt><dd id="info-face-hand">顔付近: OFF / 指: -</dd>
               <dt>記録フレーム</dt><dd id="info-rec-frames">0</dd>
             </dl>
           </div>
@@ -738,12 +738,13 @@
             <input id="scale-slider" type="range" min="0.5" max="3.0" step="0.1" value="1.6" />
             <div class="block-check">
               <label class="checkbox-label"><input id="chk-world-depth" type="checkbox" checked /><span>奥行き</span></label>
-              <label class="checkbox-label"><input id="chk-face-hand" type="checkbox" checked /><span>瞼・目線 &amp; 5本指</span></label>
+              <label class="checkbox-label"><input id="chk-face-gaze" type="checkbox" /><span>顔付近(瞼・目線)</span></label>
+              <label class="checkbox-label"><input id="chk-hands" type="checkbox" checked /><span>5本指</span></label>
             </div>
           </div>
 
           <div class="inspector-block">
-            <h3>主要関節・目線・5本指 状態</h3>
+            <h3>主要関節・頭・5本指 状態</h3>
             <div id="joint-list" class="joint-list">
               <p class="muted-text">ランドマーク検出時に表示します。</p>
             </div>
@@ -1112,7 +1113,8 @@
         this.handLandmarker = null;
         this.faceLandmarker = null;
         this.currentModelKey = null;
-        this.extraEnabled = true;
+        this.handsEnabled = true;
+        this.faceGazeEnabled = false;
         this.stream = null;
         this.videoEl = null;
         this.isRunning = false;
@@ -1129,7 +1131,9 @@
         }
       }
 
-      async initLandmarkers(modelKey = "lite", minConfidence = 0.5, enableExtra = true) {
+      async syncLandmarkers(modelKey = "lite", minConfidence = 0.5, enableHands = true, enableFaceGaze = false) {
+        this.handsEnabled = enableHands;
+        this.faceGazeEnabled = enableFaceGaze;
         if (!FilesetResolver) {
           this.poseUnavailable = true;
           return;
@@ -1161,7 +1165,7 @@
           }
         }
 
-        if (enableExtra && HandLandmarker && !this.handLandmarker) {
+        if (enableHands && HandLandmarker && !this.handLandmarker) {
           try {
             this.handLandmarker = await this.createWithDelegate(
               (opts) => HandLandmarker.createFromOptions(vision, opts),
@@ -1175,9 +1179,12 @@
               }
             );
           } catch {}
+        } else if (!enableHands && this.handLandmarker) {
+          this.handLandmarker.close();
+          this.handLandmarker = null;
         }
 
-        if (enableExtra && FaceLandmarker && !this.faceLandmarker) {
+        if (enableFaceGaze && FaceLandmarker && !this.faceLandmarker) {
           try {
             this.faceLandmarker = await this.createWithDelegate(
               (opts) => FaceLandmarker.createFromOptions(vision, opts),
@@ -1189,15 +1196,17 @@
               }
             );
           } catch {}
+        } else if (!enableFaceGaze && this.faceLandmarker) {
+          this.faceLandmarker.close();
+          this.faceLandmarker = null;
         }
       }
 
-      async startCamera(videoEl, qualityKey = "low", enableExtra = true, facingMode = "user") {
+      async startCamera(videoEl, qualityKey = "low", enableHands = true, enableFaceGaze = false, facingMode = "user") {
         this.videoEl = videoEl;
-        this.extraEnabled = enableExtra;
         const preset = QUALITY_PRESETS[qualityKey] || QUALITY_PRESETS.low;
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("UNSUPPORTED_CAMERA_API");
-        await this.initLandmarkers(preset.model, preset.minConfidence, enableExtra);
+        await this.syncLandmarkers(preset.model, preset.minConfidence, enableHands, enableFaceGaze);
         this.stopStreamOnly();
         try {
           this.stream = await navigator.mediaDevices.getUserMedia({
@@ -1245,12 +1254,12 @@
         }
 
         let handResult = null;
-        if (this.extraEnabled && this.handLandmarker) {
+        if (this.handsEnabled && this.handLandmarker) {
           handResult = this.handLandmarker.detectForVideo(this.videoEl, nowMs);
         }
 
         let faceResult = null;
-        if (this.extraEnabled && this.faceLandmarker) {
+        if (this.faceGazeEnabled && this.faceLandmarker) {
           faceResult = this.faceLandmarker.detectForVideo(this.videoEl, nowMs);
         }
 
@@ -1278,7 +1287,7 @@
       ctx.clearRect(0, 0, targetW, targetH);
       if (!videoEl?.videoWidth) return;
 
-      const { mirror = true, showLabels = false } = options;
+      const { mirror = true, showLabels = false, showFaceGaze = false } = options;
       const vidRatio = videoEl.videoWidth / videoEl.videoHeight;
       const boxRatio = targetW / targetH;
       let drawW, drawH, offsetX, offsetY;
@@ -1301,15 +1310,37 @@
           ctx.strokeStyle = GROUP_HEX[group] || "#38bdf8";
           ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
         }
+        // 背骨1本（肩中点〜腰中点）＋首から棒人間の頭へ
         const lSho = toCanvas(landmarks2D[11]);
         const rSho = toCanvas(landmarks2D[12]);
         const lHip = toCanvas(landmarks2D[23]);
         const rHip = toCanvas(landmarks2D[24]);
         const midSho = { x: (lSho.x + rSho.x) * 0.5, y: (lSho.y + rSho.y) * 0.5 };
         const midHip = { x: (lHip.x + rHip.x) * 0.5, y: (lHip.y + rHip.y) * 0.5 };
+
         ctx.strokeStyle = "#38bdf8";
         ctx.lineWidth = 3;
         ctx.beginPath(); ctx.moveTo(midSho.x, midSho.y); ctx.lineTo(midHip.x, midHip.y); ctx.stroke();
+
+        // 棒人間の頭（鼻・耳・肩中点から頭中心と半径を算出）
+        const nose = landmarks2D[0] ? toCanvas(landmarks2D[0]) : null;
+        const lEar = landmarks2D[7] ? toCanvas(landmarks2D[7]) : null;
+        const rEar = landmarks2D[8] ? toCanvas(landmarks2D[8]) : null;
+        if (nose) {
+          const earSpan = (lEar && rEar) ? Math.hypot(lEar.x - rEar.x, lEar.y - rEar.y) : Math.hypot(lSho.x - rSho.x, lSho.y - rSho.y) * 0.45;
+          const headRadius = Math.max(12, Math.min(48, earSpan * 0.55));
+          const headCenter = {
+            x: nose.x,
+            y: nose.y - headRadius * 0.15
+          };
+          ctx.strokeStyle = "#facc15";
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(midSho.x, midSho.y); ctx.lineTo(headCenter.x, headCenter.y); ctx.stroke();
+
+          ctx.strokeStyle = "#facc15";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(headCenter.x, headCenter.y, headRadius, 0, Math.PI * 2); ctx.stroke();
+        }
 
         for (let i = 11; i < 33; i++) {
           const p = toCanvas(landmarks2D[i]);
@@ -1324,7 +1355,8 @@
         }
       }
 
-      const eyeGaze = frameData?.eyeGaze;
+      // 顔付近（瞼＆目線）は ON 時のみ描画
+      const eyeGaze = showFaceGaze ? frameData?.eyeGaze : null;
       if (eyeGaze) {
         const drawEye = (eye) => {
           const outer = toCanvas(eye.outer);
@@ -1334,7 +1366,7 @@
           const iris = toCanvas(eye.iris);
 
           ctx.strokeStyle = eye.isClosed ? "#ef4444" : "#38bdf8";
-          ctx.lineWidth = 1.8;
+          ctx.lineWidth = 1.6;
           ctx.beginPath();
           ctx.moveTo(outer.x, outer.y);
           ctx.lineTo(top.x, top.y);
@@ -1346,14 +1378,14 @@
           if (!eye.isClosed) {
             ctx.fillStyle = "#facc15";
             ctx.beginPath();
-            ctx.arc(iris.x, iris.y, 2.2, 0, Math.PI * 2);
+            ctx.arc(iris.x, iris.y, 2, 0, Math.PI * 2);
             ctx.fill();
 
             ctx.strokeStyle = "#facc15";
-            ctx.lineWidth = 1.8;
+            ctx.lineWidth = 1.6;
             ctx.beginPath();
             ctx.moveTo(iris.x, iris.y);
-            ctx.lineTo(iris.x + eye.gx * 42, iris.y + eye.gy * 42);
+            ctx.lineTo(iris.x + eye.gx * 32, iris.y + eye.gy * 32);
             ctx.stroke();
           }
         };
@@ -1724,6 +1756,21 @@
             this.jointMeshes.push(mesh);
           }
 
+          // 棒人間の頭（ワイヤー/リング頭＋首から頭への線）
+          const headRingGeo = new THREE.TorusGeometry(0.09, 0.006, 8, 24);
+          this.headMesh = new THREE.Mesh(
+            headRingGeo,
+            new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+          );
+          this.headMesh.visible = false;
+          this.skeletonGroup.add(this.headMesh);
+
+          const neckGeo = new THREE.BufferGeometry();
+          neckGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3));
+          this.neckLine = new THREE.Line(neckGeo, new THREE.LineBasicMaterial({ color: 0xfacc15 }));
+          this.neckLine.visible = false;
+          this.skeletonGroup.add(this.neckLine);
+
           this.boneLines = [];
           for (const [idxA, idxB, group] of LIMB_CONNECTIONS) {
             const geo = new THREE.BufferGeometry();
@@ -1915,6 +1962,8 @@
           this.jointMeshes.forEach((m) => (m.visible = false));
           this.boneLines.forEach((l) => (l.visible = false));
           this.spineLine.visible = false;
+          this.headMesh.visible = false;
+          this.neckLine.visible = false;
           this.handSpheres.forEach((m) => (m.visible = false));
           this.handLines.forEach((l) => (l.visible = false));
           return;
@@ -1944,17 +1993,44 @@
 
         const lSho = joints3D[11], rSho = joints3D[12], lHip = joints3D[23], rHip = joints3D[24];
         if (lSho && rSho && lHip && rHip) {
+          const midShoX = (lSho.x + rSho.x) * 0.5;
+          const midShoY = (lSho.y + rSho.y) * 0.5;
+          const midShoZ = (lSho.z + rSho.z) * 0.5;
+
           const attr = this.spineLine.geometry.getAttribute("position");
-          attr.array[0] = (lSho.x + rSho.x) * 0.5;
-          attr.array[1] = (lSho.y + rSho.y) * 0.5;
-          attr.array[2] = (lSho.z + rSho.z) * 0.5;
+          attr.array[0] = midShoX;
+          attr.array[1] = midShoY;
+          attr.array[2] = midShoZ;
           attr.array[3] = (lHip.x + rHip.x) * 0.5;
           attr.array[4] = (lHip.y + rHip.y) * 0.5;
           attr.array[5] = (lHip.z + rHip.z) * 0.5;
           attr.needsUpdate = true;
           this.spineLine.visible = true;
+
+          // 棒人間の頭（肩中点の上方に頭中心と頭リングを配置）
+          const nose = joints3D[0];
+          const headX = nose ? nose.x : midShoX;
+          const headY = nose ? Math.max(midShoY + 0.14, nose.y + 0.04) : midShoY + 0.22;
+          const headZ = nose ? nose.z : midShoZ;
+
+          this.headMesh.position.set(headX, headY, headZ);
+          const headScale = Math.max(0.6, scale * 0.65);
+          this.headMesh.scale.set(headScale, headScale, headScale);
+          this.headMesh.visible = true;
+
+          const neckAttr = this.neckLine.geometry.getAttribute("position");
+          neckAttr.array[0] = midShoX;
+          neckAttr.array[1] = midShoY;
+          neckAttr.array[2] = midShoZ;
+          neckAttr.array[3] = headX;
+          neckAttr.array[4] = headY;
+          neckAttr.array[5] = headZ;
+          neckAttr.needsUpdate = true;
+          this.neckLine.visible = true;
         } else {
           this.spineLine.visible = false;
+          this.headMesh.visible = false;
+          this.neckLine.visible = false;
         }
 
         this.handSpheres.forEach((m) => (m.visible = false));
@@ -2020,7 +2096,8 @@
       smoothing: 0.72,
       scale: 1.6,
       useWorldDepth: true,
-      enableFaceHand: true,
+      enableHands: true,
+      enableFaceGaze: false,
       mirror: true,
       showLabels: false,
       quality: "low",
@@ -2100,7 +2177,8 @@
       scaleSlider: document.getElementById("scale-slider"),
       scaleVal: document.getElementById("scale-val"),
       chkWorldDepth: document.getElementById("chk-world-depth"),
-      chkFaceHand: document.getElementById("chk-face-hand"),
+      chkFaceGaze: document.getElementById("chk-face-gaze"),
+      chkHands: document.getElementById("chk-hands"),
       jointList: document.getElementById("joint-list"),
 
       btnRecord: document.getElementById("btn-record"),
@@ -2139,6 +2217,18 @@
     function updateFacingButtonLabel() {
       const isEnv = state.facingMode === "environment";
       els.btnSwitchFacing.textContent = isEnv ? "カメラ切替 (外)" : "カメラ切替 (内)";
+    }
+
+    function updateFaceGazeHud(eyeGaze) {
+      if (!state.enableFaceGaze) {
+        els.gazeBadge.textContent = "顔付近: OFF";
+        return;
+      }
+      if (eyeGaze) {
+        els.gazeBadge.textContent = `目線:${eyeGaze.dir} / 瞼:${eyeGaze.blinkText}`;
+      } else {
+        els.gazeBadge.textContent = "目線:- / 瞼:-";
+      }
     }
 
     function setMode(next) {
@@ -2474,7 +2564,7 @@
 
     function updateJointInspector(joints3D, hands = [], eyeGaze = null) {
       const lines = [];
-      if (eyeGaze) {
+      if (state.enableFaceGaze && eyeGaze) {
         lines.push(`<div class="joint-item"><span>目線 / 瞼</span><span>${eyeGaze.dir} / ${eyeGaze.blinkText}</span></div>`);
       }
       if (hands && hands.length > 0) {
@@ -2507,7 +2597,7 @@
 
     async function startCameraWithCurrentSettings() {
       els.cameraStatus.textContent = "起動中...";
-      await tracker.startCamera(els.video, state.quality, state.enableFaceHand, state.facingMode);
+      await tracker.startCamera(els.video, state.quality, state.enableHands, state.enableFaceGaze, state.facingMode);
       els.video.style.transform = state.mirror ? "scaleX(-1)" : "scaleX(1)";
       state.cameraActive = true;
       els.cameraPlaceholder.classList.add("hidden");
@@ -2527,7 +2617,7 @@
         els.cameraStatus.textContent = "停止中";
         els.trackingState.textContent = "トラッキング: 未検出";
         els.trackingState.className = "badge-neutral";
-        els.gazeBadge.textContent = "目線: - / 瞼: -";
+        updateFaceGazeHud(null);
         draw2DOverlay(els.overlayCanvas, els.video, null);
         if (state.mode === "LIVE") setMode("IDLE");
         syncControls();
@@ -2754,6 +2844,12 @@
       });
     }
 
+    async function syncTrackerFlagsIfActive() {
+      if (!state.cameraActive) return;
+      const preset = QUALITY_PRESETS[state.quality] || QUALITY_PRESETS.low;
+      await tracker.syncLandmarkers(preset.model, preset.minConfidence, state.enableHands, state.enableFaceGaze);
+    }
+
     function bindEvents() {
       bindFloatingPipDrag();
 
@@ -2845,15 +2941,18 @@
         els.scaleVal.textContent = state.scale.toFixed(2);
       });
       els.chkWorldDepth.addEventListener("change", () => { state.useWorldDepth = els.chkWorldDepth.checked; });
-      els.chkFaceHand.addEventListener("change", async () => {
-        state.enableFaceHand = els.chkFaceHand.checked;
-        if (state.cameraActive) {
-          await tracker.initLandmarkers(
-            (QUALITY_PRESETS[state.quality] || QUALITY_PRESETS.low).model,
-            (QUALITY_PRESETS[state.quality] || QUALITY_PRESETS.low).minConfidence,
-            state.enableFaceHand
-          );
-        }
+
+      els.chkFaceGaze.addEventListener("change", async () => {
+        state.enableFaceGaze = els.chkFaceGaze.checked;
+        if (!state.enableFaceGaze) state.latestEyeGaze = null;
+        updateFaceGazeHud(null);
+        await syncTrackerFlagsIfActive();
+      });
+
+      els.chkHands.addEventListener("change", async () => {
+        state.enableHands = els.chkHands.checked;
+        if (!state.enableHands) state.latestHands = [];
+        await syncTrackerFlagsIfActive();
       });
 
       els.qualitySelect.addEventListener("change", async () => {
@@ -2908,12 +3007,12 @@
       if (state.cameraActive && state.mode !== "PLAYING") {
         const det = tracker.detectFrame(nowMs);
         if (det) {
-          const hands = state.enableFaceHand
+          const hands = state.enableHands
             ? extractHands(det.handResult, state.latestHands, state.smoothing)
             : [];
           state.latestHands = hands;
 
-          const eyeGaze = state.enableFaceHand
+          const eyeGaze = state.enableFaceGaze
             ? extractEyeGaze(det.faceResult, state.mirror)
             : null;
           state.latestEyeGaze = eyeGaze;
@@ -2940,13 +3039,18 @@
             eyeGaze: state.latestEyeGaze
           }, {
             mirror: state.mirror,
-            showLabels: state.showLabels
+            showLabels: state.showLabels,
+            showFaceGaze: state.enableFaceGaze
           });
 
-          const handLabel = state.latestHands.length ? `5本指${state.latestHands.length}手` : `指-`;
-          const eyeLabel = eyeGaze ? `目線:${eyeGaze.dir} / 瞼:${eyeGaze.blinkText}` : `目線:- / 瞼:-`;
-          els.gazeBadge.textContent = eyeLabel;
-          els.infoFaceHand.textContent = `${eyeLabel} / ${handLabel}`;
+          const handLabel = state.enableHands
+            ? (state.latestHands.length ? `5本指${state.latestHands.length}手` : `指-`)
+            : `指OFF`;
+          updateFaceGazeHud(eyeGaze);
+          const faceSummary = state.enableFaceGaze
+            ? (eyeGaze ? `目線:${eyeGaze.dir}/瞼:${eyeGaze.blinkText}` : `目線:-/瞼:-`)
+            : `顔付近:OFF`;
+          els.infoFaceHand.textContent = `${faceSummary} / ${handLabel}`;
 
           if (hasPose || state.latestHands.length || eyeGaze) {
             els.trackingState.textContent = `トラッキング: 検出中 (${handLabel})`;
@@ -2965,7 +3069,9 @@
               joints3D,
               landmarks2D: det.landmarks2D || null,
               hands: state.latestHands,
-              eyeGaze: eyeGaze ? { dir: eyeGaze.dir, blinkText: eyeGaze.blinkText, avgGx: eyeGaze.avgGx, avgGy: eyeGaze.avgGy } : null
+              eyeGaze: (state.enableFaceGaze && eyeGaze)
+                ? { dir: eyeGaze.dir, blinkText: eyeGaze.blinkText, avgGx: eyeGaze.avgGx, avgGy: eyeGaze.avgGy }
+                : null
             });
             state.playIndex = state.recordedFrames.length - 1;
             els.infoRecFrames.textContent = String(state.recordedFrames.length);
@@ -3007,6 +3113,7 @@
     async function init() {
       bindEvents();
       updateFacingButtonLabel();
+      updateFaceGazeHud(null);
       updateTimelineUI();
       requestAnimationFrame(mainLoop);
 
