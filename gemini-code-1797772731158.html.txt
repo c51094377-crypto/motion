@@ -1,0 +1,2505 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AYASHINO MOTION CAPTURE - Auto Rigging</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+        "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.36/+esm"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg-app: #090c12;
+      --bg-panel: #101622;
+      --bg-panel-alt: #161f30;
+      --bg-input: #0c111b;
+      --border: #243047;
+      --border-subtle: #1a2336;
+      --text-main: #e6edf7;
+      --text-muted: #8b9bb4;
+      --accent: #2f81f7;
+      --accent-hover: #4793ff;
+      --accent-soft: rgba(47, 129, 247, 0.16);
+      --rec: #ef4444;
+      --play: #22c55e;
+      --warn: #f59e0b;
+      --font-sans: "Segoe UI", "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      overflow: hidden;
+    }
+
+    .app-shell {
+      display: grid;
+      grid-template-rows: 46px 1fr 98px;
+      width: 100vw;
+      height: 100vh;
+      gap: 6px;
+      padding: 6px;
+    }
+
+    /* 上部バー */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0 10px;
+      overflow-x: auto;
+    }
+
+    .brand-group, .model-bar, .top-settings {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .brand-badge {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid rgba(47, 129, 247, 0.45);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .app-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .mode-pill {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+    .mode-idle { background: #141c2b; color: var(--text-muted); }
+    .mode-live { background: rgba(47, 129, 247, 0.2); color: #79b8ff; border-color: rgba(47, 129, 247, 0.5); }
+    .mode-record { background: rgba(239, 68, 68, 0.22); color: #fca5a5; border-color: rgba(239, 68, 68, 0.6); }
+    .mode-pause { background: rgba(245, 158, 11, 0.2); color: #fcd34d; border-color: rgba(245, 158, 11, 0.5); }
+    .mode-play { background: rgba(34, 197, 94, 0.2); color: #86efac; border-color: rgba(34, 197, 94, 0.5); }
+
+    .perf-chip {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      padding: 3px 7px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    /* メインワークスペース */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(250px, 0.9fr) minmax(360px, 1.45fr) minmax(300px, 1fr);
+      gap: 6px;
+      min-height: 0;
+    }
+
+    .panel {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 10px;
+      background: var(--bg-panel-alt);
+      border-bottom: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
+
+    .panel-header h2 {
+      margin: 0;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .status-text {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* 左：カメラ */
+    .camera-stage {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      background: #05080d;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .webcam-video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .overlay-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .camera-placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      text-align: center;
+      background: radial-gradient(circle at center, #111927 0%, #070a10 100%);
+    }
+
+    .camera-placeholder.hidden { display: none; }
+
+    .placeholder-title { margin: 0 0 5px; font-size: 13px; font-weight: 600; }
+    .placeholder-sub { margin: 0; max-width: 280px; font-size: 11.5px; line-height: 1.45; color: var(--text-muted); }
+
+    .camera-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 10px;
+      background: var(--bg-panel-alt);
+      border-top: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .badge-neutral {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+    .badge-tracked {
+      background: rgba(34, 197, 94, 0.16);
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #86efac;
+    }
+
+    /* 中央：3Dビュー */
+    .three-container {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      background: #070b12;
+    }
+
+    .three-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .legend-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 5px 10px;
+      background: var(--bg-panel-alt);
+      border-top: 1px solid var(--border-subtle);
+      font-size: 11px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .legend-item { display: inline-flex; align-items: center; gap: 4px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .dot-head { background: #facc15; }
+    .dot-torso { background: #38bdf8; }
+    .dot-arm { background: #f472b6; }
+    .dot-leg { background: #4ade80; }
+    .legend-hint { margin-left: auto; font-family: var(--font-mono); font-size: 10px; }
+
+    /* 右：Auto Rigging & Inspector */
+    .panel-right { overflow-y: auto; }
+
+    .tab-bar {
+      display: flex;
+      background: var(--bg-panel-alt);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .tab-btn {
+      flex: 1;
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 7px 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      color: #93c5fd;
+      border-bottom-color: var(--accent);
+      background: rgba(47, 129, 247, 0.08);
+    }
+
+    .tab-pane {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+    .tab-pane.active { display: flex; }
+
+    .inspector-block {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .inspector-block h3 {
+      margin: 0 0 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #93c5fd;
+      letter-spacing: 0.03em;
+    }
+
+    .kv-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 3px 10px;
+      margin: 0;
+      font-size: 11.5px;
+    }
+    .kv-grid dt { color: var(--text-muted); }
+    .kv-grid dd { margin: 0; font-family: var(--font-mono); text-align: right; color: var(--text-main); }
+
+    .slider-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 5px;
+    }
+
+    .xyz-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+      margin-top: 6px;
+    }
+
+    .xyz-field {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    .num-input {
+      width: 100%;
+      background: var(--bg-input);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 3px 5px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+
+    .hierarchy-tree {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 4px;
+      padding: 6px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.5;
+      max-height: 170px;
+      overflow-y: auto;
+    }
+
+    .tree-node {
+      cursor: pointer;
+      padding: 1px 4px;
+      border-radius: 3px;
+      white-space: pre;
+    }
+    .tree-node:hover { background: rgba(47, 129, 247, 0.14); }
+    .tree-node.selected { background: var(--accent-soft); color: #93c5fd; font-weight: 700; }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+      margin: 2px 0;
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--text-muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .block-check { display: flex; margin-top: 6px; }
+
+    .joint-list {
+      flex: 1;
+      overflow-y: auto;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 4px;
+      padding: 6px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.45;
+      min-height: 100px;
+    }
+
+    .joint-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 1px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+    }
+
+    .muted-text { color: var(--text-muted); font-size: 11px; margin: 0; }
+
+    /* 下部：タイムライン */
+    .bottom-bar {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      gap: 5px;
+    }
+
+    .transport-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      overflow-x: auto;
+    }
+
+    .transport-buttons, .timeline-tools {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .divider-v { width: 1px; height: 16px; background: var(--border); margin: 0 2px; }
+
+    .timeline-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      white-space: nowrap;
+    }
+    .time-readout { color: #93c5fd; font-weight: 600; }
+    .frame-readout { color: var(--text-muted); }
+
+    .scrubber-wrap { display: flex; flex-direction: column; gap: 2px; }
+    .scrubber { width: 100%; margin: 0; height: 12px; }
+    .timeline-canvas {
+      width: 100%;
+      height: 24px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 4px;
+      display: block;
+    }
+
+    /* ボタン・入力 */
+    .btn {
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 4px 8px;
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-main);
+      background: var(--bg-panel-alt);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: #22304a; border-color: #3a4e73; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-xs { padding: 2px 6px; font-size: 10.5px; }
+    .btn-accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-accent:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-rec { background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 68, 68, 0.55); color: #fca5a5; }
+    .btn-rec.is-recording { background: var(--rec); border-color: var(--rec); color: #fff; }
+    .btn-play { background: rgba(34, 197, 94, 0.18); border-color: rgba(34, 197, 94, 0.5); color: #86efac; }
+    .btn-danger-ghost { color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.08); }
+
+    .select-input {
+      background: var(--bg-input);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 3px 6px;
+      font-size: 11.5px;
+    }
+    .select-sm { padding: 2px 5px; font-size: 11px; }
+    .inline-control { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-muted); }
+
+    .toast-container {
+      position: fixed;
+      top: 54px;
+      right: 12px;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-width: 380px;
+      pointer-events: none;
+    }
+    .toast {
+      pointer-events: auto;
+      background: #172236;
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      color: var(--text-main);
+      padding: 8px 11px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      line-height: 1.4;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .toast-error { border-left-color: var(--rec); }
+    .toast-warn { border-left-color: var(--warn); }
+    .toast-success { border-left-color: var(--play); }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 1. 上部：アプリ名、モデル読込・自動リギング、カメラ・品質設定 -->
+    <header class="top-bar">
+      <div class="brand-group">
+        <span class="brand-badge">AUTO-RIG</span>
+        <h1 class="app-title">AYASHINO MOTION CAPTURE</h1>
+        <span id="mode-indicator" class="mode-pill mode-idle">IDLE</span>
+      </div>
+
+      <div class="model-bar">
+        <input id="model-file-input" type="file" accept=".obj,.fbx,.glb,.gltf" hidden />
+        <button id="btn-load-model" class="btn btn-secondary" type="button">3Dモデル読込 (OBJ/FBX/GLB)</button>
+        <button id="btn-sample-mannequin" class="btn btn-secondary" type="button">テスト単一メッシュ生成</button>
+        <button id="btn-auto-rig" class="btn btn-accent" type="button" disabled>自動リギング実行</button>
+      </div>
+
+      <div class="top-settings">
+        <button id="btn-toggle-camera" class="btn btn-secondary" type="button">カメラ起動</button>
+        <label class="inline-control">
+          <span>品質</span>
+          <select id="quality-select" class="select-input select-sm">
+            <option value="low" selected>低負荷</option>
+            <option value="medium">標準</option>
+            <option value="high">高品質</option>
+          </select>
+        </label>
+        <span id="perf-readout" class="perf-chip">FPS: -- | 推論: --ms</span>
+      </div>
+    </header>
+
+    <!-- メインワークスペース -->
+    <main class="workspace">
+      <!-- 2. 左側：カメラ映像 + 2D 33点 -->
+      <section class="panel panel-left">
+        <div class="panel-header">
+          <h2>CAMERA / 2D LANDMARKS</h2>
+          <span id="camera-status" class="status-text">待機中</span>
+        </div>
+        <div class="camera-stage">
+          <video id="webcam-video" class="webcam-video" playsinline muted></video>
+          <canvas id="overlay-canvas" class="overlay-canvas"></canvas>
+          <div id="camera-placeholder" class="camera-placeholder">
+            <p class="placeholder-title">カメラ停止中</p>
+            <p class="placeholder-sub">「カメラ起動」を押すか、右上から3Dモデルを読み込んで自動リギングをお試しください。</p>
+          </div>
+        </div>
+        <div class="camera-footer">
+          <span id="tracking-state" class="badge-neutral">トラッキング: 未検出</span>
+          <label class="checkbox-label">
+            <input id="chk-mirror" type="checkbox" checked />
+            <span>左右反転</span>
+          </label>
+          <label class="checkbox-label">
+            <input id="chk-2d-labels" type="checkbox" />
+            <span>番号</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- 3. 中央：3Dビュー（骨格点・線 + 自動リギングSkinnedMesh） -->
+      <section class="panel panel-center">
+        <div class="panel-header">
+          <h2>3D VIEW (SKELETON &amp; SKINNED MESH)</h2>
+          <div class="panel-actions">
+            <label class="checkbox-label" style="margin-right:8px;">
+              <input id="chk-show-bones" type="checkbox" checked />
+              <span>ボーン表示</span>
+            </label>
+            <label class="checkbox-label" style="margin-right:8px;">
+              <input id="chk-wireframe" type="checkbox" />
+              <span>ワイヤー</span>
+            </label>
+            <button id="btn-reset-camera" class="btn btn-xs btn-secondary" type="button">視点リセット</button>
+          </div>
+        </div>
+        <div id="three-container" class="three-container"></div>
+        <div class="legend-bar">
+          <span class="legend-item"><i class="dot dot-head"></i>頭部</span>
+          <span class="legend-item"><i class="dot dot-torso"></i>胴体</span>
+          <span class="legend-item"><i class="dot dot-arm"></i>腕</span>
+          <span class="legend-item"><i class="dot dot-leg"></i>脚</span>
+          <span class="legend-hint">ドラッグ: 回転 / ホイール: ズーム</span>
+        </div>
+      </section>
+
+      <!-- 4. 右側：自動リギング・手動修正・関節インスペクター -->
+      <aside class="panel panel-right">
+        <div class="tab-bar">
+          <button id="tab-rig" class="tab-btn active" type="button">自動リギング / 手動修正</button>
+          <button id="tab-motion" class="tab-btn" type="button">保存 / 関節座標</button>
+        </div>
+
+        <!-- タブ1：自動リギング＆手動修正 -->
+        <div id="pane-rig" class="tab-pane active">
+          <div class="inspector-block">
+            <h3>メッシュ解析・リグ状態</h3>
+            <dl class="kv-grid">
+              <dt>モデル</dt>
+              <dd id="rig-model-name">未読込</dd>
+              <dt>メッシュ数 / 頂点数</dt>
+              <dd id="rig-mesh-stats">0 / 0</dd>
+              <dt>スキニング状態</dt>
+              <dd id="rig-status">未実行</dd>
+              <dt>モーション適用</dt>
+              <dd id="rig-motion-apply">待機中</dd>
+            </dl>
+            <label class="checkbox-label block-check">
+              <input id="chk-apply-motion" type="checkbox" checked />
+              <span>キャプチャ／再生モーションをリグに適用</span>
+            </label>
+          </div>
+
+          <div class="inspector-block">
+            <h3>手動修正：対象ボーン選択</h3>
+            <select id="bone-select" class="select-input" style="width:100%;" disabled>
+              <option value="">-- ボーン未生成 --</option>
+            </select>
+
+            <div class="xyz-grid">
+              <label class="xyz-field">
+                <span>関節 X</span>
+                <input id="bone-pos-x" class="num-input" type="number" step="0.01" disabled />
+              </label>
+              <label class="xyz-field">
+                <span>関節 Y</span>
+                <input id="bone-pos-y" class="num-input" type="number" step="0.01" disabled />
+              </label>
+              <label class="xyz-field">
+                <span>関節 Z</span>
+                <input id="bone-pos-z" class="num-input" type="number" step="0.01" disabled />
+              </label>
+            </div>
+
+            <div class="slider-row">
+              <span>ボーン長さ倍率</span>
+              <span id="bone-length-val">1.00x</span>
+            </div>
+            <input id="bone-length-slider" type="range" min="0.5" max="1.6" step="0.02" value="1.0" disabled />
+
+            <div class="slider-row">
+              <span>ウェイト平滑度（変形滑らかさ）</span>
+              <span id="weight-smooth-val">1.50</span>
+            </div>
+            <input id="weight-smooth-slider" type="range" min="0.5" max="3.5" step="0.1" value="1.5" disabled />
+
+            <div class="btn-row">
+              <button id="btn-flip-lr" class="btn btn-xs btn-secondary" type="button" disabled>左右反転・鏡像修正</button>
+              <button id="btn-reapply-weights" class="btn btn-xs btn-secondary" type="button" disabled>ウェイト再計算</button>
+              <button id="btn-reset-rig" class="btn btn-xs btn-secondary" type="button" disabled>初期推定へ戻す</button>
+            </div>
+          </div>
+
+          <div class="inspector-block">
+            <h3>ボーン階層構造の確認</h3>
+            <div id="bone-hierarchy" class="hierarchy-tree">
+              <p class="muted-text">自動リギング実行後に階層を表示します。</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- タブ2：保存管理＆関節座標 -->
+        <div id="pane-motion" class="tab-pane">
+          <div class="inspector-block">
+            <h3>IndexedDB モーション保存 (JSON)</h3>
+            <div class="btn-row" style="margin-top:0; margin-bottom:6px;">
+              <select id="project-select" class="select-input" style="flex:1; min-width:0;">
+                <option value="">-- 保存済みモーション --</option>
+              </select>
+              <button id="btn-load-project" class="btn btn-xs btn-secondary" type="button" disabled>読込</button>
+              <button id="btn-export-json" class="btn btn-xs btn-secondary" type="button" disabled>JSON</button>
+              <button id="btn-delete-project" class="btn btn-xs btn-danger-ghost" type="button" disabled>削除</button>
+            </div>
+            <dl class="kv-grid">
+              <dt>検出状態</dt>
+              <dd id="info-detected">未検出</dd>
+              <dt>有効ランドマーク</dt>
+              <dd id="info-lm-count">0 / 33</dd>
+              <dt>記録フレーム数</dt>
+              <dd id="info-rec-frames">0</dd>
+            </dl>
+          </div>
+
+          <div class="inspector-block">
+            <h3>トラッキング設定</h3>
+            <div class="slider-row">
+              <span>スムージング係数</span>
+              <span id="smoothing-val">0.35</span>
+            </div>
+            <input id="smoothing-slider" type="range" min="0" max="0.9" step="0.05" value="0.35" />
+
+            <div class="slider-row">
+              <span>空間スケール</span>
+              <span id="scale-val">1.60</span>
+            </div>
+            <input id="scale-slider" type="range" min="0.5" max="3.0" step="0.1" value="1.6" />
+
+            <label class="checkbox-label block-check">
+              <input id="chk-world-depth" type="checkbox" checked />
+              <span>World Landmarks 奥行き活用</span>
+            </label>
+          </div>
+
+          <div class="inspector-block" style="flex:1; display:flex; flex-direction:column;">
+            <h3>33点 推定3D座標</h3>
+            <div id="joint-list" class="joint-list">
+              <p class="muted-text">ランドマーク検出時に表示します。</p>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- 5. 下部：タイムライン、録画・再生操作 -->
+    <footer class="bottom-bar">
+      <div class="transport-row">
+        <div class="transport-buttons">
+          <button id="btn-record" class="btn btn-rec" type="button" disabled>● RECORD</button>
+          <button id="btn-pause" class="btn btn-secondary" type="button" disabled>❚❚ PAUSE</button>
+          <button id="btn-resume" class="btn btn-secondary" type="button" disabled>▶ RESUME</button>
+          <button id="btn-stop" class="btn btn-secondary" type="button" disabled>■ STOP</button>
+          <span class="divider-v"></span>
+          <button id="btn-play" class="btn btn-play" type="button" disabled>▶ PLAY</button>
+          <button id="btn-replay" class="btn btn-secondary" type="button" disabled>⏮ REPLAY</button>
+        </div>
+
+        <div class="timeline-meta">
+          <span id="time-display" class="time-readout">00.000s / 00.000s</span>
+          <span id="frame-display" class="frame-readout">Frame: 0 / 0</span>
+        </div>
+
+        <div class="timeline-tools">
+          <button id="btn-step-prev" class="btn btn-xs btn-secondary" type="button" disabled>◀ -1F</button>
+          <button id="btn-step-next" class="btn btn-xs btn-secondary" type="button" disabled>+1F ▶</button>
+          <label class="inline-control">
+            <span>速度</span>
+            <select id="speed-select" class="select-input select-sm">
+              <option value="0.25">0.25x</option>
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1.0x</option>
+              <option value="1.5">1.5x</option>
+              <option value="2">2.0x</option>
+            </select>
+          </label>
+          <button id="btn-save-motion" class="btn btn-xs btn-accent" type="button" disabled>DB保存</button>
+        </div>
+      </div>
+
+      <div class="scrubber-wrap">
+        <input id="timeline-scrubber" class="scrubber" type="range" min="0" max="0" value="0" step="1" disabled />
+        <canvas id="timeline-canvas" class="timeline-canvas" height="24"></canvas>
+      </div>
+    </footer>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
+    import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
+    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+    import { PoseLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
+
+    // =========================
+    // 1. 骨格・ランドマーク定義
+    // =========================
+    const POSE_LANDMARK_NAMES = [
+      "nose", "left_eye_inner", "left_eye", "left_eye_outer",
+      "right_eye_inner", "right_eye", "right_eye_outer",
+      "left_ear", "right_ear", "mouth_left", "mouth_right",
+      "left_shoulder", "right_shoulder", "left_elbow", "right_elbow",
+      "left_wrist", "right_wrist", "left_pinky", "right_pinky",
+      "left_index", "right_index", "left_thumb", "right_thumb",
+      "left_hip", "right_hip", "left_knee", "right_knee",
+      "left_ankle", "right_ankle", "left_heel", "right_heel",
+      "left_foot_index", "right_foot_index"
+    ];
+
+    const LANDMARK_GROUPS = new Array(33).fill("torso");
+    for (let i = 0; i <= 10; i++) LANDMARK_GROUPS[i] = "head";
+    for (const idx of [11, 12, 23, 24]) LANDMARK_GROUPS[idx] = "torso";
+    for (const idx of [13, 14, 15, 16, 17, 18, 19, 20, 21, 22]) LANDMARK_GROUPS[idx] = "arm";
+    for (const idx of [25, 26, 27, 28, 29, 30, 31, 32]) LANDMARK_GROUPS[idx] = "leg";
+
+    const GROUP_COLORS = { head: 0xfacc15, torso: 0x38bdf8, arm: 0xf472b6, leg: 0x4ade80 };
+    const GROUP_HEX = { head: "#facc15", torso: "#38bdf8", arm: "#f472b6", leg: "#4ade80" };
+
+    const SKELETON_CONNECTIONS = [
+      [0, 1, "head"], [1, 2, "head"], [2, 3, "head"], [3, 7, "head"],
+      [0, 4, "head"], [4, 5, "head"], [5, 6, "head"], [6, 8, "head"], [9, 10, "head"],
+      [11, 12, "torso"], [11, 23, "torso"], [12, 24, "torso"], [23, 24, "torso"],
+      [11, 13, "arm"], [13, 15, "arm"], [15, 17, "arm"], [15, 19, "arm"], [15, 21, "arm"], [17, 19, "arm"],
+      [12, 14, "arm"], [14, 16, "arm"], [16, 18, "arm"], [16, 20, "arm"], [16, 22, "arm"], [18, 20, "arm"],
+      [23, 25, "leg"], [25, 27, "leg"], [27, 29, "leg"], [27, 31, "leg"], [29, 31, "leg"],
+      [24, 26, "leg"], [26, 28, "leg"], [28, 30, "leg"], [28, 32, "leg"], [30, 32, "leg"]
+    ];
+
+    const KEY_JOINT_INDICES = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+
+    // 自動リギング用ボーン階層（親 -> 子）
+    const RIG_BONE_DEFS = [
+      { name: "hips", parent: null, group: "torso" },
+      { name: "chest", parent: "hips", group: "torso" },
+      { name: "neck", parent: "chest", group: "head" },
+      { name: "head", parent: "neck", group: "head" },
+      { name: "left_shoulder", parent: "chest", group: "arm" },
+      { name: "left_elbow", parent: "left_shoulder", group: "arm" },
+      { name: "left_wrist", parent: "left_elbow", group: "arm" },
+      { name: "right_shoulder", parent: "chest", group: "arm" },
+      { name: "right_elbow", parent: "right_shoulder", group: "arm" },
+      { name: "right_wrist", parent: "right_elbow", group: "arm" },
+      { name: "left_hip", parent: "hips", group: "leg" },
+      { name: "left_knee", parent: "left_hip", group: "leg" },
+      { name: "left_ankle", parent: "left_knee", group: "leg" },
+      { name: "right_hip", parent: "hips", group: "leg" },
+      { name: "right_knee", parent: "right_hip", group: "leg" },
+      { name: "right_ankle", parent: "right_knee", group: "leg" }
+    ];
+
+    // =========================
+    // 2. IndexedDB 永続化
+    // =========================
+    const DB_NAME = "AyashinoMotionCaptureAutoRigDB";
+    const STORE_MOTIONS = "motions";
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        if (!("indexedDB" in window)) return reject(new Error("IndexedDB非対応"));
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(STORE_MOTIONS)) {
+            db.createObjectStore(STORE_MOTIONS, { keyPath: "id" });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error("DBオープン失敗"));
+      });
+    }
+
+    async function saveMotionToDB(record) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_MOTIONS, "readwrite");
+        tx.objectStore(STORE_MOTIONS).put(record);
+        tx.oncomplete = () => resolve(record);
+        tx.onerror = () => reject(tx.error || new Error("保存失敗"));
+      });
+    }
+
+    async function listMotionsFromDB() {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_MOTIONS, "readonly");
+        const req = tx.objectStore(STORE_MOTIONS).getAll();
+        req.onsuccess = () => resolve((req.result || []).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+        req.onerror = () => reject(req.error || new Error("一覧取得失敗"));
+      });
+    }
+
+    async function getMotionFromDB(id) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_MOTIONS, "readonly");
+        const req = tx.objectStore(STORE_MOTIONS).get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error || new Error("取得失敗"));
+      });
+    }
+
+    async function deleteMotionFromDB(id) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_MOTIONS, "readwrite");
+        tx.objectStore(STORE_MOTIONS).delete(id);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error || new Error("削除失敗"));
+      });
+    }
+
+    // =========================
+    // 3. 3D座標変換 & MediaPipe Tracker
+    // =========================
+    function build3DJointsFromLandmarks(landmarks2D, worldLandmarks, options = {}) {
+      const { scale = 1.6, useWorldDepth = true, prevJoints = null, smoothing = 0.35 } = options;
+      if (!landmarks2D || landmarks2D.length < 33) return null;
+      const hasWorld = Array.isArray(worldLandmarks) && worldLandmarks.length >= 33;
+
+      const lHip2D = landmarks2D[23];
+      const rHip2D = landmarks2D[24];
+      const hipCenter2D = {
+        x: ((lHip2D.x + rHip2D.x) * 0.5 - 0.5) * 2.0,
+        y: -(((lHip2D.y + rHip2D.y) * 0.5 - 0.5) * 2.0)
+      };
+
+      const result = new Array(33);
+      for (let i = 0; i < 33; i++) {
+        const lm2 = landmarks2D[i];
+        const lmW = hasWorld ? worldLandmarks[i] : null;
+        let x, y, z;
+        if (lmW && useWorldDepth) {
+          x = (lmW.x + hipCenter2D.x * 0.75) * scale;
+          y = (-lmW.y + 1.05 + hipCenter2D.y * 0.65) * scale;
+          z = -lmW.z * scale;
+        } else {
+          x = ((lm2.x - 0.5) * 2.0) * scale;
+          y = (-(lm2.y - 0.5) * 2.0 + 0.6) * scale;
+          z = (-(lm2.z || 0)) * scale;
+        }
+
+        if (prevJoints && prevJoints[i] && smoothing > 0) {
+          const alpha = 1 - smoothing;
+          x = prevJoints[i].x + (x - prevJoints[i].x) * alpha;
+          y = prevJoints[i].y + (y - prevJoints[i].y) * alpha;
+          z = prevJoints[i].z + (z - prevJoints[i].z) * alpha;
+        }
+
+        result[i] = {
+          x: Number(x.toFixed(4)),
+          y: Number(y.toFixed(4)),
+          z: Number(z.toFixed(4)),
+          visibility: Number((lm2.visibility ?? lmW?.visibility ?? 1).toFixed(3))
+        };
+      }
+      return result;
+    }
+
+    const WASM_ROOT = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.36/wasm";
+    const MODEL_URLS = {
+      lite: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+      full: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task"
+    };
+    const QUALITY_PRESETS = {
+      low: { model: "lite", width: 640, height: 480, minConfidence: 0.45 },
+      medium: { model: "lite", width: 1280, height: 720, minConfidence: 0.5 },
+      high: { model: "full", width: 1280, height: 720, minConfidence: 0.55 }
+    };
+
+    class PoseTracker {
+      constructor() {
+        this.landmarker = null;
+        this.currentModelKey = null;
+        this.stream = null;
+        this.videoEl = null;
+        this.isRunning = false;
+        this.lastVideoTime = -1;
+        this.lastInferenceMs = 0;
+      }
+
+      async initLandmarker(modelKey = "lite", minConfidence = 0.5) {
+        if (this.landmarker && this.currentModelKey === modelKey) return;
+        if (this.landmarker) {
+          this.landmarker.close();
+          this.landmarker = null;
+        }
+        const vision = await FilesetResolver.forVisionTasks(WASM_ROOT);
+        const modelAssetPath = MODEL_URLS[modelKey] || MODEL_URLS.lite;
+        try {
+          this.landmarker = await PoseLandmarker.createFromOptions(vision, {
+            baseOptions: { modelAssetPath, delegate: "GPU" },
+            runningMode: "VIDEO",
+            numPoses: 1,
+            minPoseDetectionConfidence: minConfidence,
+            minPosePresenceConfidence: minConfidence,
+            minTrackingConfidence: minConfidence
+          });
+        } catch {
+          this.landmarker = await PoseLandmarker.createFromOptions(vision, {
+            baseOptions: { modelAssetPath, delegate: "CPU" },
+            runningMode: "VIDEO",
+            numPoses: 1,
+            minPoseDetectionConfidence: minConfidence,
+            minPosePresenceConfidence: minConfidence,
+            minTrackingConfidence: minConfidence
+          });
+        }
+        this.currentModelKey = modelKey;
+      }
+
+      async startCamera(videoEl, qualityKey = "low") {
+        this.videoEl = videoEl;
+        const preset = QUALITY_PRESETS[qualityKey] || QUALITY_PRESETS.low;
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error("UNSUPPORTED_CAMERA_API");
+        await this.initLandmarker(preset.model, preset.minConfidence);
+        this.stopStreamOnly();
+        try {
+          this.stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: preset.width }, height: { ideal: preset.height }, facingMode: "user" },
+            audio: false
+          });
+        } catch {
+          this.stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
+        this.videoEl.srcObject = this.stream;
+        await this.videoEl.play();
+        this.lastVideoTime = -1;
+        this.isRunning = true;
+      }
+
+      stopStreamOnly() {
+        if (this.stream) {
+          this.stream.getTracks().forEach((t) => t.stop());
+          this.stream = null;
+        }
+        if (this.videoEl) this.videoEl.srcObject = null;
+      }
+
+      stop() {
+        this.isRunning = false;
+        this.stopStreamOnly();
+      }
+
+      detectFrame(nowMs) {
+        if (!this.isRunning || !this.landmarker || !this.videoEl || this.videoEl.readyState < 2) return null;
+        if (this.videoEl.currentTime === this.lastVideoTime) return null;
+        this.lastVideoTime = this.videoEl.currentTime;
+        const t0 = performance.now();
+        const res = this.landmarker.detectForVideo(this.videoEl, nowMs);
+        this.lastInferenceMs = performance.now() - t0;
+        return {
+          landmarks2D: res?.landmarks?.[0] || null,
+          worldLandmarks: res?.worldLandmarks?.[0] || null,
+          inferenceMs: this.lastInferenceMs
+        };
+      }
+    }
+
+    function draw2DOverlay(canvas, videoEl, landmarks2D, options = {}) {
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const rect = canvas.getBoundingClientRect();
+      const targetW = Math.max(1, Math.floor(rect.width));
+      const targetH = Math.max(1, Math.floor(rect.height));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+      ctx.clearRect(0, 0, targetW, targetH);
+      if (!landmarks2D || landmarks2D.length < 33 || !videoEl?.videoWidth) return;
+
+      const { mirror = true, showLabels = false } = options;
+      const vidRatio = videoEl.videoWidth / videoEl.videoHeight;
+      const boxRatio = targetW / targetH;
+      let drawW, drawH, offsetX, offsetY;
+      if (vidRatio > boxRatio) {
+        drawW = targetW; drawH = targetW / vidRatio; offsetX = 0; offsetY = (targetH - drawH) * 0.5;
+      } else {
+        drawH = targetH; drawW = targetH * vidRatio; offsetX = (targetW - drawW) * 0.5; offsetY = 0;
+      }
+      const toCanvas = (lm) => ({
+        x: offsetX + (mirror ? 1 - lm.x : lm.x) * drawW,
+        y: offsetY + lm.y * drawH
+      });
+
+      ctx.lineWidth = 2;
+      for (const [a, b, group] of SKELETON_CONNECTIONS) {
+        const pA = toCanvas(landmarks2D[a]);
+        const pB = toCanvas(landmarks2D[b]);
+        ctx.strokeStyle = GROUP_HEX[group] || "#38bdf8";
+        ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
+      }
+      for (let i = 0; i < 33; i++) {
+        const p = toCanvas(landmarks2D[i]);
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2); ctx.fill();
+        if (showLabels) {
+          ctx.font = "10px monospace";
+          ctx.fillStyle = "#e6edf7";
+          ctx.fillText(String(i), p.x + 4, p.y - 3);
+        }
+      }
+    }
+
+    // =========================
+    // 4. AUTO RIGGING SYSTEM
+    // =========================
+    function analyzeMeshAndEstimateJoints(rootObject) {
+      rootObject.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(rootObject);
+      const minY = box.min.y;
+      const maxY = box.max.y;
+      const height = Math.max(0.001, maxY - minY);
+      const center = box.getCenter(new THREE.Vector3());
+
+      const points = [];
+      let meshCount = 0;
+      rootObject.traverse((child) => {
+        if (child.isMesh && child.geometry) {
+          meshCount++;
+          const posAttr = child.geometry.getAttribute("position");
+          if (!posAttr) return;
+          const v = new THREE.Vector3();
+          const step = Math.max(1, Math.floor(posAttr.count / 12000));
+          for (let i = 0; i < posAttr.count; i += step) {
+            v.fromBufferAttribute(posAttr, i).applyMatrix4(child.matrixWorld);
+            points.push(v.clone());
+          }
+        }
+      });
+
+      const relY = (ratio) => minY + height * ratio;
+      const sliceWidthX = (yLow, yHigh, fallbackHalfW) => {
+        const slice = points.filter((p) => p.y >= yLow && p.y <= yHigh);
+        if (slice.length < 6) return fallbackHalfW;
+        let minX = Infinity, maxX = -Infinity;
+        for (const p of slice) {
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+        }
+        return Math.max(fallbackHalfW * 0.4, (maxX - minX) * 0.5);
+      };
+
+      const shoulderHalfW = sliceWidthX(relY(0.70), relY(0.82), height * 0.14);
+      const hipHalfW = sliceWidthX(relY(0.46), relY(0.56), height * 0.085);
+
+      const joints = {
+        hips: [center.x, relY(0.52), center.z],
+        chest: [center.x, relY(0.72), center.z],
+        neck: [center.x, relY(0.83), center.z],
+        head: [center.x, relY(0.90), center.z + height * 0.015],
+
+        left_shoulder: [center.x + shoulderHalfW * 0.88, relY(0.76), center.z],
+        left_elbow: [center.x + shoulderHalfW * 1.35, relY(0.62), center.z - height * 0.02],
+        left_wrist: [center.x + shoulderHalfW * 1.65, relY(0.48), center.z + height * 0.02],
+
+        right_shoulder: [center.x - shoulderHalfW * 0.88, relY(0.76), center.z],
+        right_elbow: [center.x - shoulderHalfW * 1.35, relY(0.62), center.z - height * 0.02],
+        right_wrist: [center.x - shoulderHalfW * 1.65, relY(0.48), center.z + height * 0.02],
+
+        left_hip: [center.x + hipHalfW * 0.85, relY(0.51), center.z],
+        left_knee: [center.x + hipHalfW * 0.90, relY(0.28), center.z + height * 0.01],
+        left_ankle: [center.x + hipHalfW * 0.92, relY(0.06), center.z],
+
+        right_hip: [center.x - hipHalfW * 0.85, relY(0.51), center.z],
+        right_knee: [center.x - hipHalfW * 0.90, relY(0.28), center.z + height * 0.01],
+        right_ankle: [center.x - hipHalfW * 0.92, relY(0.06), center.z]
+      };
+
+      return { joints, meshCount, height, center };
+    }
+
+    function buildBoneHierarchy(jointCoords, lengthMultipliers = {}) {
+      const boneMap = {};
+      for (const def of RIG_BONE_DEFS) {
+        const bone = new THREE.Bone();
+        bone.name = def.name;
+        boneMap[def.name] = bone;
+      }
+
+      for (const def of RIG_BONE_DEFS) {
+        const bone = boneMap[def.name];
+        const worldPos = new THREE.Vector3(...jointCoords[def.name]);
+        bone.userData.restWorldPos = worldPos.clone();
+        bone.userData.lengthMult = lengthMultipliers[def.name] ?? 1.0;
+
+        if (def.parent && boneMap[def.parent]) {
+          const parentBone = boneMap[def.parent];
+          const parentWorld = parentBone.userData.restWorldPos.clone();
+          const delta = worldPos.clone().sub(parentWorld).multiplyScalar(bone.userData.lengthMult);
+          bone.position.copy(delta);
+          parentBone.add(bone);
+        } else {
+          bone.position.copy(worldPos);
+        }
+      }
+
+      const rootBone = boneMap.hips;
+      rootBone.updateMatrixWorld(true);
+      const bones = RIG_BONE_DEFS.map((d) => boneMap[d.name]);
+      return { rootBone, bones, boneMap };
+    }
+
+    function buildSkinnedMeshesFromObject(rootObject, bones, smoothness = 1.5) {
+      const skinnedMeshes = [];
+      const boneWorldPositions = bones.map((b) => {
+        const p = new THREE.Vector3();
+        b.getWorldPosition(p);
+        return p;
+      });
+
+      const segments = [];
+      for (const def of RIG_BONE_DEFS) {
+        if (!def.parent) continue;
+        const pIdx = bones.findIndex((b) => b.name === def.parent);
+        const cIdx = bones.findIndex((b) => b.name === def.name);
+        if (pIdx >= 0 && cIdx >= 0) {
+          segments.push({ aIdx: pIdx, bIdx: cIdx });
+        }
+      }
+
+      function pointToSegmentDistSq(pt, a, b) {
+        const ab = b.clone().sub(a);
+        const lenSq = ab.lengthSq();
+        if (lenSq < 1e-8) return pt.distanceToSquared(a);
+        const t = Math.max(0, Math.min(1, pt.clone().sub(a).dot(ab) / lenSq));
+        const proj = a.clone().addScaledVector(ab, t);
+        return pt.distanceToSquared(proj);
+      }
+
+      rootObject.traverse((child) => {
+        if (!child.isMesh || !child.geometry) return;
+
+        const srcGeo = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone();
+        const posAttr = srcGeo.getAttribute("position");
+        const count = posAttr.count;
+
+        const skinIndices = new Uint16Array(count * 4);
+        const skinWeights = new Float32Array(count * 4);
+
+        const vWorld = new THREE.Vector3();
+        const invMeshWorld = child.matrixWorld.clone().invert();
+
+        for (let i = 0; i < count; i++) {
+          vWorld.fromBufferAttribute(posAttr, i).applyMatrix4(child.matrixWorld);
+
+          const scores = bones.map((_, bIdx) => {
+            let minD2 = vWorld.distanceToSquared(boneWorldPositions[bIdx]);
+            for (const seg of segments) {
+              if (seg.aIdx === bIdx || seg.bIdx === bIdx) {
+                const d2 = pointToSegmentDistSq(vWorld, boneWorldPositions[seg.aIdx], boneWorldPositions[seg.bIdx]);
+                if (d2 < minD2) minD2 = d2;
+              }
+            }
+            const dist = Math.sqrt(minD2);
+            const sigma = Math.max(0.08, smoothness * 0.22);
+            return Math.exp(-(dist * dist) / (2 * sigma * sigma)) + 1e-4;
+          });
+
+          const ranked = scores
+            .map((w, idx) => ({ idx, w }))
+            .sort((a, b) => b.w - a.w)
+            .slice(0, 4);
+
+          const sumW = ranked.reduce((acc, item) => acc + item.w, 0) || 1;
+          for (let k = 0; k < 4; k++) {
+            skinIndices[i * 4 + k] = ranked[k]?.idx ?? 0;
+            skinWeights[i * 4 + k] = (ranked[k]?.w ?? 0) / sumW;
+          }
+
+          const vLocal = vWorld.clone().applyMatrix4(invMeshWorld);
+          posAttr.setXYZ(i, vLocal.x, vLocal.y, vLocal.z);
+        }
+
+        srcGeo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(skinIndices, 4));
+        srcGeo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(skinWeights, 4));
+        srcGeo.computeVertexNormals();
+
+        const baseMat = Array.isArray(child.material)
+          ? child.material[0].clone()
+          : (child.material ? child.material.clone() : new THREE.MeshStandardMaterial({ color: 0x7aa2f7, roughness: 0.5 }));
+
+        const skinnedMesh = new THREE.SkinnedMesh(srcGeo, baseMat);
+        skinnedMesh.name = child.name || "RiggedMesh";
+        skinnedMesh.castShadow = true;
+        skinnedMesh.receiveShadow = true;
+
+        const skeleton = new THREE.Skeleton(bones);
+        skinnedMesh.add(bones[0]);
+        skinnedMesh.bind(skeleton);
+
+        skinnedMeshes.push(skinnedMesh);
+      });
+
+      return skinnedMeshes;
+    }
+
+    function createSingleMeshMannequin() {
+      const parts = [];
+      const addPart = (geo, pos) => {
+        const g = geo.clone();
+        g.translate(pos[0], pos[1], pos[2]);
+        parts.push(g.index ? g.toNonIndexed() : g);
+      };
+
+      addPart(new THREE.CylinderGeometry(0.14, 0.12, 0.42, 16), [0, 1.15, 0]);
+      addPart(new THREE.CylinderGeometry(0.06, 0.08, 0.14, 12), [0, 1.42, 0]);
+      addPart(new THREE.SphereGeometry(0.13, 18, 14), [0, 1.58, 0.02]);
+
+      addPart(new THREE.CylinderGeometry(0.045, 0.04, 0.28, 12).rotateZ(Math.PI * 0.45), [0.28, 1.30, 0]);
+      addPart(new THREE.CylinderGeometry(0.038, 0.032, 0.26, 12).rotateZ(Math.PI * 0.48), [0.54, 1.24, 0.02]);
+
+      addPart(new THREE.CylinderGeometry(0.045, 0.04, 0.28, 12).rotateZ(-Math.PI * 0.45), [-0.28, 1.30, 0]);
+      addPart(new THREE.CylinderGeometry(0.038, 0.032, 0.26, 12).rotateZ(-Math.PI * 0.48), [-0.54, 1.24, 0.02]);
+
+      addPart(new THREE.CylinderGeometry(0.065, 0.052, 0.44, 14), [0.10, 0.72, 0]);
+      addPart(new THREE.CylinderGeometry(0.05, 0.038, 0.44, 14), [0.10, 0.28, 0]);
+
+      addPart(new THREE.CylinderGeometry(0.065, 0.052, 0.44, 14), [-0.10, 0.72, 0]);
+      addPart(new THREE.CylinderGeometry(0.05, 0.038, 0.44, 14), [-0.10, 0.28, 0]);
+
+      let totalVerts = 0;
+      for (const p of parts) totalVerts += p.getAttribute("position").count;
+
+      const mergedPos = new Float32Array(totalVerts * 3);
+      let offset = 0;
+      for (const p of parts) {
+        const attr = p.getAttribute("position");
+        mergedPos.set(attr.array, offset);
+        offset += attr.array.length;
+      }
+
+      const mergedGeo = new THREE.BufferGeometry();
+      mergedGeo.setAttribute("position", new THREE.BufferAttribute(mergedPos, 3));
+      mergedGeo.computeVertexNormals();
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x60a5fa,
+        roughness: 0.42,
+        metalness: 0.12
+      });
+
+      const mesh = new THREE.Mesh(mergedGeo, mat);
+      mesh.name = "SingleMesh_Humanoid_Sample";
+      const group = new THREE.Group();
+      group.name = "SampleMannequinGroup";
+      group.add(mesh);
+      return group;
+    }
+
+    function applyMotionToRigBones(joints3D, rigState) {
+      if (!joints3D || joints3D.length < 33 || !rigState || !rigState.boneMap) return;
+      const { boneMap, rootBone, restJoints } = rigState;
+      const v = (idx) => new THREE.Vector3(joints3D[idx].x, joints3D[idx].y, joints3D[idx].z);
+
+      const lHip = v(23), rHip = v(24);
+      const lSho = v(11), rSho = v(12);
+      const hipCenter = lHip.clone().add(rHip).multiplyScalar(0.5);
+      const shoCenter = lSho.clone().add(rSho).multiplyScalar(0.5);
+      const nose = v(0);
+
+      const restHip = new THREE.Vector3(...restJoints.hips);
+      const moveDelta = hipCenter.clone().sub(restHip);
+      rootBone.position.set(
+        rootBone.userData.restWorldPos.x + moveDelta.x * 0.65,
+        Math.max(0.2, rootBone.userData.restWorldPos.y + moveDelta.y * 0.65),
+        rootBone.userData.restWorldPos.z + moveDelta.z * 0.65
+      );
+
+      const upAxis = new THREE.Vector3(0, 1, 0);
+      const aimBone = (boneName, dirVec, restDirVec = upAxis) => {
+        const bone = boneMap[boneName];
+        if (!bone || dirVec.lengthSq() < 1e-6) return;
+        const targetDir = dirVec.clone().normalize();
+        const q = new THREE.Quaternion().setFromUnitVectors(restDirVec.clone().normalize(), targetDir);
+        bone.quaternion.slerp(q, 0.55);
+      };
+
+      aimBone("chest", shoCenter.clone().sub(hipCenter), new THREE.Vector3(0, 1, 0));
+      aimBone("neck", nose.clone().sub(shoCenter), new THREE.Vector3(0, 1, 0));
+      aimBone("head", nose.clone().sub(shoCenter), new THREE.Vector3(0, 1, 0));
+
+      aimBone("left_shoulder", v(13).sub(lSho), new THREE.Vector3(1, -0.3, 0));
+      aimBone("left_elbow", v(15).sub(v(13)), new THREE.Vector3(1, -0.5, 0));
+
+      aimBone("right_shoulder", v(14).sub(rSho), new THREE.Vector3(-1, -0.3, 0));
+      aimBone("right_elbow", v(16).sub(v(14)), new THREE.Vector3(-1, -0.5, 0));
+
+      aimBone("left_hip", v(25).sub(lHip), new THREE.Vector3(0, -1, 0));
+      aimBone("left_knee", v(27).sub(v(25)), new THREE.Vector3(0, -1, 0));
+
+      aimBone("right_hip", v(26).sub(rHip), new THREE.Vector3(0, -1, 0));
+      aimBone("right_knee", v(28).sub(v(26)), new THREE.Vector3(0, -1, 0));
+
+      rootBone.updateMatrixWorld(true);
+    }
+
+    // =========================
+    // 5. 3D ビューポート
+    // =========================
+    class SkeletonViewport {
+      constructor(containerEl) {
+        this.container = containerEl;
+        this.scene = new THREE.Scene();
+        this.scene.background = new THREE.Color(0x070b12);
+        this.scene.fog = new THREE.FogExp2(0x070b12, 0.04);
+
+        const w = Math.max(1, containerEl.clientWidth);
+        const h = Math.max(1, containerEl.clientHeight);
+        this.camera = new THREE.PerspectiveCamera(45, w / h, 0.05, 100);
+        this.camera.position.set(0, 1.5, 4.4);
+
+        this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        this.renderer.setSize(w, h);
+        containerEl.innerHTML = "";
+        containerEl.appendChild(this.renderer.domElement);
+
+        this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+        this.controls.enableDamping = true;
+        this.controls.target.set(0, 1.0, 0);
+        this.controls.update();
+
+        this.scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+        dirLight.position.set(3, 6, 4);
+        this.scene.add(dirLight);
+        const backLight = new THREE.DirectionalLight(0x93c5fd, 0.5);
+        backLight.position.set(-3, 3, -4);
+        this.scene.add(backLight);
+
+        this.scene.add(new THREE.GridHelper(10, 20, 0x2a3b58, 0x141d2e));
+
+        this.skeletonGroup = new THREE.Group();
+        this.scene.add(this.skeletonGroup);
+
+        this.jointMeshes = [];
+        const sphereGeo = new THREE.SphereGeometry(0.045, 14, 10);
+        for (let i = 0; i < 33; i++) {
+          const group = LANDMARK_GROUPS[i] || "torso";
+          const mat = new THREE.MeshStandardMaterial({ color: GROUP_COLORS[group] ?? 0x38bdf8, roughness: 0.35 });
+          const mesh = new THREE.Mesh(sphereGeo, mat);
+          mesh.scale.setScalar(i === 0 ? 1.5 : 1.0);
+          mesh.visible = false;
+          this.skeletonGroup.add(mesh);
+          this.jointMeshes.push(mesh);
+        }
+
+        this.boneLines = [];
+        for (const [idxA, idxB, group] of SKELETON_CONNECTIONS) {
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3));
+          const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: GROUP_COLORS[group] ?? 0x38bdf8 }));
+          line.userData = { idxA, idxB };
+          line.visible = false;
+          this.skeletonGroup.add(line);
+          this.boneLines.push(line);
+        }
+
+        this.rigRootGroup = new THREE.Group();
+        this.scene.add(this.rigRootGroup);
+        this.boneVizGroup = new THREE.Group();
+        this.scene.add(this.boneVizGroup);
+        this.boneHandles = [];
+
+        this.resizeObserver = new ResizeObserver(() => this.resize());
+        this.resizeObserver.observe(containerEl);
+      }
+
+      resize() {
+        if (!this.container) return;
+        const w = Math.max(1, this.container.clientWidth);
+        const h = Math.max(1, this.container.clientHeight);
+        this.camera.aspect = w / h;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(w, h);
+      }
+
+      resetCamera() {
+        this.camera.position.set(0, 1.5, 4.4);
+        this.controls.target.set(0, 1.0, 0);
+        this.controls.update();
+      }
+
+      setRawPreviewObject(obj) {
+        this.clearRigGroup();
+        this.clearBoneViz();
+        if (obj) {
+          this.rigRootGroup.add(obj);
+          this.frameObjectToView(obj);
+        }
+      }
+
+      setSkinnedRig(skinnedMeshes, bones, selectedBoneName = null, showBones = true) {
+        this.clearRigGroup();
+        this.clearBoneViz();
+        for (const sm of skinnedMeshes) {
+          this.rigRootGroup.add(sm);
+        }
+        this.rebuildBoneViz(bones, selectedBoneName, showBones);
+      }
+
+      clearRigGroup() {
+        while (this.rigRootGroup.children.length > 0) {
+          this.rigRootGroup.remove(this.rigRootGroup.children[0]);
+        }
+      }
+
+      clearBoneViz() {
+        while (this.boneVizGroup.children.length > 0) {
+          this.boneVizGroup.remove(this.boneVizGroup.children[0]);
+        }
+        this.boneHandles = [];
+      }
+
+      rebuildBoneViz(bones, selectedBoneName, visible = true) {
+        this.clearBoneViz();
+        this.boneVizGroup.visible = visible;
+        if (!bones || bones.length === 0) return;
+
+        for (const b of bones) {
+          const isSelected = b.name === selectedBoneName;
+          const sphere = new THREE.Mesh(
+            new THREE.SphereGeometry(isSelected ? 0.045 : 0.03, 12, 10),
+            new THREE.MeshBasicMaterial({
+              color: isSelected ? 0xfacc15 : 0x38bdf8,
+              depthTest: false
+            })
+          );
+          sphere.renderOrder = 99;
+          sphere.userData.boneName = b.name;
+          this.boneVizGroup.add(sphere);
+          this.boneHandles.push({ bone: b, sphere });
+        }
+
+        for (const def of RIG_BONE_DEFS) {
+          if (!def.parent) continue;
+          const childBone = bones.find((b) => b.name === def.name);
+          const parentBone = bones.find((b) => b.name === def.parent);
+          if (!childBone || !parentBone) continue;
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3));
+          const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xf472b6, depthTest: false }));
+          line.renderOrder = 98;
+          line.userData = { parentBone, childBone };
+          this.boneVizGroup.add(line);
+        }
+        this.syncBoneVizPositions();
+      }
+
+      syncBoneVizPositions() {
+        const pA = new THREE.Vector3();
+        const pB = new THREE.Vector3();
+        for (const item of this.boneHandles) {
+          item.bone.getWorldPosition(pA);
+          item.sphere.position.copy(pA);
+        }
+        for (const child of this.boneVizGroup.children) {
+          if (child.isLine && child.userData.parentBone && child.userData.childBone) {
+            child.userData.parentBone.getWorldPosition(pA);
+            child.userData.childBone.getWorldPosition(pB);
+            const attr = child.geometry.getAttribute("position");
+            attr.array[0] = pA.x; attr.array[1] = pA.y; attr.array[2] = pA.z;
+            attr.array[3] = pB.x; attr.array[4] = pB.y; attr.array[5] = pB.z;
+            attr.needsUpdate = true;
+          }
+        }
+      }
+
+      setWireframe(enabled) {
+        this.rigRootGroup.traverse((child) => {
+          if (child.isMesh && child.material) {
+            child.material.wireframe = enabled;
+          }
+        });
+      }
+
+      frameObjectToView(obj) {
+        const box = new THREE.Box3().setFromObject(obj);
+        if (box.isEmpty()) return;
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z, 0.5);
+        this.controls.target.copy(center);
+        this.camera.position.set(center.x, center.y + size.y * 0.15, center.z + maxDim * 2.4);
+        this.controls.update();
+      }
+
+      updateJoints(joints3D) {
+        if (!joints3D || joints3D.length < 33) {
+          this.jointMeshes.forEach((m) => (m.visible = false));
+          this.boneLines.forEach((l) => (l.visible = false));
+          return;
+        }
+        for (let i = 0; i < 33; i++) {
+          const pt = joints3D[i];
+          const m = this.jointMeshes[i];
+          if (!pt || (pt.visibility !== undefined && pt.visibility < 0.2)) {
+            m.visible = false;
+          } else {
+            m.position.set(pt.x, pt.y, pt.z);
+            m.visible = true;
+          }
+        }
+        for (const line of this.boneLines) {
+          const { idxA, idxB } = line.userData;
+          const pA = joints3D[idxA], pB = joints3D[idxB];
+          if (!pA || !pB) { line.visible = false; continue; }
+          const attr = line.geometry.getAttribute("position");
+          attr.array[0] = pA.x; attr.array[1] = pA.y; attr.array[2] = pA.z;
+          attr.array[3] = pB.x; attr.array[4] = pB.y; attr.array[5] = pB.z;
+          attr.needsUpdate = true;
+          line.visible = true;
+        }
+      }
+
+      render() {
+        this.syncBoneVizPositions();
+        this.controls.update();
+        this.renderer.render(this.scene, this.camera);
+      }
+    }
+
+    // =========================
+    // 6. アプリケーション統合制御
+    // =========================
+    const state = {
+      mode: "IDLE",
+      cameraActive: false,
+      latestJoints3D: null,
+      recordedFrames: [],
+      recordStartMs: 0,
+      recordPausedAccumMs: 0,
+      pauseStartedAtMs: 0,
+      activeMotion: null,
+      playIndex: 0,
+      lastPlayTickMs: 0,
+      playbackSpeed: 1.0,
+      smoothing: 0.35,
+      scale: 1.6,
+      useWorldDepth: true,
+      mirror: true,
+      showLabels: false,
+      quality: "low",
+
+      sourceModelName: null,
+      sourceObject: null,
+      estimatedJoints: null,
+      rigged: null,
+      selectedBoneName: "hips",
+      weightSmoothness: 1.5,
+      applyMotionToRig: true,
+      showBones: true,
+      wireframe: false
+    };
+
+    const els = {
+      modeIndicator: document.getElementById("mode-indicator"),
+      modelFileInput: document.getElementById("model-file-input"),
+      btnLoadModel: document.getElementById("btn-load-model"),
+      btnSampleMannequin: document.getElementById("btn-sample-mannequin"),
+      btnAutoRig: document.getElementById("btn-auto-rig"),
+      btnToggleCamera: document.getElementById("btn-toggle-camera"),
+      qualitySelect: document.getElementById("quality-select"),
+      perfReadout: document.getElementById("perf-readout"),
+      cameraStatus: document.getElementById("camera-status"),
+      video: document.getElementById("webcam-video"),
+      overlayCanvas: document.getElementById("overlay-canvas"),
+      cameraPlaceholder: document.getElementById("camera-placeholder"),
+      trackingState: document.getElementById("tracking-state"),
+      chkMirror: document.getElementById("chk-mirror"),
+      chk2dLabels: document.getElementById("chk-2d-labels"),
+      chkShowBones: document.getElementById("chk-show-bones"),
+      chkWireframe: document.getElementById("chk-wireframe"),
+      btnResetCamera: document.getElementById("btn-reset-camera"),
+      threeContainer: document.getElementById("three-container"),
+
+      tabRig: document.getElementById("tab-rig"),
+      tabMotion: document.getElementById("tab-motion"),
+      paneRig: document.getElementById("pane-rig"),
+      paneMotion: document.getElementById("pane-motion"),
+
+      rigModelName: document.getElementById("rig-model-name"),
+      rigMeshStats: document.getElementById("rig-mesh-stats"),
+      rigStatus: document.getElementById("rig-status"),
+      rigMotionApply: document.getElementById("rig-motion-apply"),
+      chkApplyMotion: document.getElementById("chk-apply-motion"),
+
+      boneSelect: document.getElementById("bone-select"),
+      bonePosX: document.getElementById("bone-pos-x"),
+      bonePosY: document.getElementById("bone-pos-y"),
+      bonePosZ: document.getElementById("bone-pos-z"),
+      boneLengthSlider: document.getElementById("bone-length-slider"),
+      boneLengthVal: document.getElementById("bone-length-val"),
+      weightSmoothSlider: document.getElementById("weight-smooth-slider"),
+      weightSmoothVal: document.getElementById("weight-smooth-val"),
+      btnFlipLr: document.getElementById("btn-flip-lr"),
+      btnReapplyWeights: document.getElementById("btn-reapply-weights"),
+      btnResetRig: document.getElementById("btn-reset-rig"),
+      boneHierarchy: document.getElementById("bone-hierarchy"),
+
+      projectSelect: document.getElementById("project-select"),
+      btnLoadProject: document.getElementById("btn-load-project"),
+      btnExportJson: document.getElementById("btn-export-json"),
+      btnDeleteProject: document.getElementById("btn-delete-project"),
+      infoDetected: document.getElementById("info-detected"),
+      infoLmCount: document.getElementById("info-lm-count"),
+      infoRecFrames: document.getElementById("info-rec-frames"),
+      smoothingSlider: document.getElementById("smoothing-slider"),
+      smoothingVal: document.getElementById("smoothing-val"),
+      scaleSlider: document.getElementById("scale-slider"),
+      scaleVal: document.getElementById("scale-val"),
+      chkWorldDepth: document.getElementById("chk-world-depth"),
+      jointList: document.getElementById("joint-list"),
+
+      btnRecord: document.getElementById("btn-record"),
+      btnPause: document.getElementById("btn-pause"),
+      btnResume: document.getElementById("btn-resume"),
+      btnStop: document.getElementById("btn-stop"),
+      btnPlay: document.getElementById("btn-play"),
+      btnReplay: document.getElementById("btn-replay"),
+      timeDisplay: document.getElementById("time-display"),
+      frameDisplay: document.getElementById("frame-display"),
+      btnStepPrev: document.getElementById("btn-step-prev"),
+      btnStepNext: document.getElementById("btn-step-next"),
+      speedSelect: document.getElementById("speed-select"),
+      btnSaveMotion: document.getElementById("btn-save-motion"),
+      scrubber: document.getElementById("timeline-scrubber"),
+      timelineCanvas: document.getElementById("timeline-canvas"),
+      toastContainer: document.getElementById("toast-container")
+    };
+
+    const tracker = new PoseTracker();
+    const viewport = new SkeletonViewport(els.threeContainer);
+
+    let fpsFrames = 0;
+    let fpsLastSampleMs = performance.now();
+    let currentFps = 0;
+    let lastInspectorMs = 0;
+
+    function showToast(msg, type = "info") {
+      const div = document.createElement("div");
+      div.className = `toast toast-${type}`;
+      div.textContent = msg;
+      els.toastContainer.appendChild(div);
+      setTimeout(() => div.remove(), 4200);
+    }
+
+    function setMode(next) {
+      state.mode = next;
+      els.modeIndicator.textContent = next;
+      els.modeIndicator.className = `mode-pill mode-${next.toLowerCase().replace("ing", "")}`;
+      syncControls();
+    }
+
+    function getTimelineFrames() {
+      if (state.mode === "RECORDING" || state.mode === "PAUSED") return state.recordedFrames;
+      if (state.activeMotion?.frames?.length) return state.activeMotion.frames;
+      return state.recordedFrames;
+    }
+
+    function syncControls() {
+      const isRec = state.mode === "RECORDING";
+      const isPaused = state.mode === "PAUSED";
+      const isPlaying = state.mode === "PLAYING";
+      const frames = getTimelineFrames();
+      const hasFrames = frames.length > 0;
+      const hasProj = Boolean(els.projectSelect.value);
+      const hasSource = Boolean(state.sourceObject);
+      const hasRig = Boolean(state.rigged);
+
+      els.btnAutoRig.disabled = !hasSource;
+      els.btnRecord.disabled = !state.cameraActive || isRec || isPaused || isPlaying;
+      els.btnRecord.classList.toggle("is-recording", isRec);
+      els.btnPause.disabled = !isRec;
+      els.btnResume.disabled = !isPaused;
+      els.btnStop.disabled = !(isRec || isPaused || isPlaying);
+      els.btnPlay.disabled = isRec || isPaused || isPlaying || !hasFrames;
+      els.btnReplay.disabled = isRec || isPaused || !hasFrames;
+      els.btnStepPrev.disabled = isRec || isPaused || !hasFrames;
+      els.btnStepNext.disabled = isRec || isPaused || !hasFrames;
+      els.scrubber.disabled = isRec || isPaused || !hasFrames;
+      els.btnSaveMotion.disabled = isRec || isPaused || !hasFrames;
+
+      els.btnLoadProject.disabled = !hasProj || isRec || isPaused;
+      els.btnExportJson.disabled = !hasProj && !hasFrames;
+      els.btnDeleteProject.disabled = !hasProj || isRec || isPaused;
+
+      els.boneSelect.disabled = !hasRig;
+      els.bonePosX.disabled = !hasRig;
+      els.bonePosY.disabled = !hasRig;
+      els.bonePosZ.disabled = !hasRig;
+      els.boneLengthSlider.disabled = !hasRig;
+      els.weightSmoothSlider.disabled = !hasRig;
+      els.btnFlipLr.disabled = !hasRig;
+      els.btnReapplyWeights.disabled = !hasRig;
+      els.btnResetRig.disabled = !hasRig;
+
+      els.rigMotionApply.textContent = (hasRig && state.applyMotionToRig) ? "有効 (リグ適用中)" : "無効 / 未適用";
+    }
+
+    function countVertices(obj) {
+      let total = 0;
+      if (!obj) return 0;
+      obj.traverse((c) => {
+        if (c.isMesh && c.geometry?.getAttribute("position")) {
+          total += c.geometry.getAttribute("position").count;
+        }
+      });
+      return total;
+    }
+
+    async function handleModelFile(file) {
+      if (!file) return;
+      const ext = file.name.split(".").pop().toLowerCase();
+      const url = URL.createObjectURL(file);
+      try {
+        let loadedObj = null;
+        if (ext === "obj") {
+          const loader = new OBJLoader();
+          loadedObj = await new Promise((res, rej) => loader.load(url, res, undefined, rej));
+        } else if (ext === "fbx") {
+          const loader = new FBXLoader();
+          loadedObj = await new Promise((res, rej) => loader.load(url, res, undefined, rej));
+        } else if (ext === "glb" || ext === "gltf") {
+          const loader = new GLTFLoader();
+          const gltf = await new Promise((res, rej) => loader.load(url, res, undefined, rej));
+          loadedObj = gltf.scene;
+        } else {
+          throw new Error("未対応の形式です（OBJ / FBX / GLB / glTF のみ対応）。");
+        }
+
+        attachSourceModel(loadedObj, file.name);
+        showToast(`「${file.name}」を読み込みました。「自動リギング実行」を押してください。`, "success");
+      } catch (err) {
+        showToast(`モデル読込エラー: ${err.message}`, "error");
+      } finally {
+        URL.revokeObjectURL(url);
+        els.modelFileInput.value = "";
+      }
+    }
+
+    function attachSourceModel(obj, name) {
+      state.sourceModelName = name;
+      state.sourceObject = obj;
+      state.rigged = null;
+      const analysis = analyzeMeshAndEstimateJoints(obj);
+      state.estimatedJoints = analysis.joints;
+
+      els.rigModelName.textContent = name;
+      els.rigMeshStats.textContent = `${analysis.meshCount} / ${countVertices(obj)}`;
+      els.rigStatus.textContent = "未実行（推定完了）";
+      els.boneHierarchy.innerHTML = '<p class="muted-text">「自動リギング実行」を押すと階層とSkinnedMeshを生成します。</p>';
+
+      viewport.setRawPreviewObject(obj);
+      viewport.setWireframe(state.wireframe);
+      syncControls();
+    }
+
+    function runAutoRig(customJoints = null, lengthMults = null, smoothness = state.weightSmoothness) {
+      if (!state.sourceObject) return;
+      const analysis = analyzeMeshAndEstimateJoints(state.sourceObject);
+      const joints = customJoints || state.estimatedJoints || analysis.joints;
+      state.estimatedJoints = JSON.parse(JSON.stringify(joints));
+
+      const mults = lengthMults || {};
+      const { rootBone, bones, boneMap } = buildBoneHierarchy(joints, mults);
+      const skinnedMeshes = buildSkinnedMeshesFromObject(state.sourceObject, bones, smoothness);
+
+      state.rigged = {
+        rootBone,
+        bones,
+        boneMap,
+        skinnedMeshes,
+        restJoints: JSON.parse(JSON.stringify(joints)),
+        lengthMultipliers: mults
+      };
+
+      populateBoneSelector();
+      renderBoneHierarchy();
+      syncBoneEditorFields();
+
+      viewport.setSkinnedRig(skinnedMeshes, bones, state.selectedBoneName, state.showBones);
+      viewport.setWireframe(state.wireframe);
+
+      els.rigStatus.textContent = `Skinned (${bones.length}ボーン / ${skinnedMeshes.length}メッシュ)`;
+      syncControls();
+      showToast("自動リギングが完了し、SkinnedMeshを構築しました。", "success");
+    }
+
+    function populateBoneSelector() {
+      els.boneSelect.innerHTML = "";
+      for (const def of RIG_BONE_DEFS) {
+        const opt = document.createElement("option");
+        opt.value = def.name;
+        opt.textContent = def.name;
+        els.boneSelect.appendChild(opt);
+      }
+      if (!state.selectedBoneName || !state.rigged?.boneMap?.[state.selectedBoneName]) {
+        state.selectedBoneName = "hips";
+      }
+      els.boneSelect.value = state.selectedBoneName;
+    }
+
+    function renderBoneHierarchy() {
+      if (!state.rigged) return;
+      const lines = [];
+      const walk = (boneName, depth) => {
+        const indent = "  ".repeat(depth);
+        const selClass = boneName === state.selectedBoneName ? "selected" : "";
+        lines.push(`<div class="tree-node ${selClass}" data-bone="${boneName}">${indent}${depth === 0 ? "" : "└─ "}${boneName}</div>`);
+        for (const def of RIG_BONE_DEFS) {
+          if (def.parent === boneName) walk(def.name, depth + 1);
+        }
+      };
+      walk("hips", 0);
+      els.boneHierarchy.innerHTML = lines.join("");
+
+      els.boneHierarchy.querySelectorAll(".tree-node").forEach((el) => {
+        el.addEventListener("click", () => {
+          state.selectedBoneName = el.dataset.bone;
+          els.boneSelect.value = state.selectedBoneName;
+          renderBoneHierarchy();
+          syncBoneEditorFields();
+          if (state.rigged) {
+            viewport.rebuildBoneViz(state.rigged.bones, state.selectedBoneName, state.showBones);
+          }
+        });
+      });
+    }
+
+    function syncBoneEditorFields() {
+      if (!state.rigged) return;
+      const bName = state.selectedBoneName;
+      const pos = state.rigged.restJoints[bName] || [0, 0, 0];
+      els.bonePosX.value = Number(pos[0]).toFixed(3);
+      els.bonePosY.value = Number(pos[1]).toFixed(3);
+      els.bonePosZ.value = Number(pos[2]).toFixed(3);
+
+      const mult = state.rigged.lengthMultipliers[bName] ?? 1.0;
+      els.boneLengthSlider.value = String(mult);
+      els.boneLengthVal.textContent = `${Number(mult).toFixed(2)}x`;
+      els.weightSmoothVal.textContent = Number(state.weightSmoothness).toFixed(2);
+    }
+
+    function applyManualJointPosition() {
+      if (!state.rigged) return;
+      const bName = state.selectedBoneName;
+      const x = parseFloat(els.bonePosX.value);
+      const y = parseFloat(els.bonePosY.value);
+      const z = parseFloat(els.bonePosZ.value);
+      if ([x, y, z].some((n) => Number.isNaN(n))) return;
+
+      state.rigged.restJoints[bName] = [x, y, z];
+      const { rootBone, bones, boneMap } = buildBoneHierarchy(
+        state.rigged.restJoints,
+        state.rigged.lengthMultipliers
+      );
+      const skinnedMeshes = buildSkinnedMeshesFromObject(
+        state.sourceObject,
+        bones,
+        state.weightSmoothness
+      );
+      state.rigged.rootBone = rootBone;
+      state.rigged.bones = bones;
+      state.rigged.boneMap = boneMap;
+      state.rigged.skinnedMeshes = skinnedMeshes;
+      viewport.setSkinnedRig(skinnedMeshes, bones, bName, state.showBones);
+    }
+
+    function applyManualBoneLength() {
+      if (!state.rigged) return;
+      const bName = state.selectedBoneName;
+      const mult = parseFloat(els.boneLengthSlider.value) || 1.0;
+      state.rigged.lengthMultipliers[bName] = mult;
+      els.boneLengthVal.textContent = `${mult.toFixed(2)}x`;
+
+      const { rootBone, bones, boneMap } = buildBoneHierarchy(
+        state.rigged.restJoints,
+        state.rigged.lengthMultipliers
+      );
+      const skinnedMeshes = buildSkinnedMeshesFromObject(
+        state.sourceObject,
+        bones,
+        state.weightSmoothness
+      );
+      state.rigged.rootBone = rootBone;
+      state.rigged.bones = bones;
+      state.rigged.boneMap = boneMap;
+      state.rigged.skinnedMeshes = skinnedMeshes;
+      viewport.setSkinnedRig(skinnedMeshes, bones, bName, state.showBones);
+    }
+
+    function flipLeftRightJoints() {
+      if (!state.rigged) return;
+      const j = state.rigged.restJoints;
+      const pairs = [
+        ["left_shoulder", "right_shoulder"],
+        ["left_elbow", "right_elbow"],
+        ["left_wrist", "right_wrist"],
+        ["left_hip", "right_hip"],
+        ["left_knee", "right_knee"],
+        ["left_ankle", "right_ankle"]
+      ];
+      for (const [lKey, rKey] of pairs) {
+        const tmp = [...j[lKey]];
+        j[lKey] = [-j[rKey][0], j[rKey][1], j[rKey][2]];
+        j[rKey] = [-tmp[0], tmp[1], tmp[2]];
+      }
+      for (const key of Object.keys(j)) {
+        j[key][0] = -j[key][0];
+      }
+      runAutoRig(j, state.rigged.lengthMultipliers, state.weightSmoothness);
+      showToast("左右の関節位置・X軸を反転修正しました。", "info");
+    }
+
+    function reapplySkinWeights() {
+      if (!state.rigged || !state.sourceObject) return;
+      state.weightSmoothness = parseFloat(els.weightSmoothSlider.value) || 1.5;
+      els.weightSmoothVal.textContent = state.weightSmoothness.toFixed(2);
+      const skinnedMeshes = buildSkinnedMeshesFromObject(
+        state.sourceObject,
+        state.rigged.bones,
+        state.weightSmoothness
+      );
+      state.rigged.skinnedMeshes = skinnedMeshes;
+      viewport.setSkinnedRig(skinnedMeshes, state.rigged.bones, state.selectedBoneName, state.showBones);
+      showToast("ウェイトを再計算しました。", "success");
+    }
+
+    function updateTimelineUI() {
+      const frames = getTimelineFrames();
+      const total = frames.length;
+      if (total === 0) {
+        els.scrubber.max = "0"; els.scrubber.value = "0";
+        els.timeDisplay.textContent = "00.000s / 00.000s";
+        els.frameDisplay.textContent = "Frame: 0 / 0";
+        drawTimeline([], 0);
+        return;
+      }
+      const idx = Math.max(0, Math.min(state.playIndex, total - 1));
+      const curSec = (frames[idx].timestampMs || 0) / 1000;
+      const totSec = (frames[total - 1].timestampMs || 0) / 1000;
+      els.scrubber.max = String(total - 1);
+      els.scrubber.value = String(idx);
+      els.timeDisplay.textContent = `${curSec.toFixed(3)}s / ${totSec.toFixed(3)}s`;
+      els.frameDisplay.textContent = `Frame: ${idx + 1} / ${total}`;
+      drawTimeline(frames, idx);
+    }
+
+    function drawTimeline(frames, activeIdx) {
+      const c = els.timelineCanvas;
+      const ctx = c.getContext("2d");
+      const w = c.clientWidth || 500;
+      const h = c.height;
+      if (c.width !== w) c.width = w;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#0c111b";
+      ctx.fillRect(0, 0, w, h);
+      if (!frames.length) return;
+      ctx.fillStyle = "rgba(47, 129, 247, 0.35)";
+      for (let i = 0; i < frames.length; i++) {
+        const x = (i / Math.max(1, frames.length - 1)) * w;
+        ctx.fillRect(x, h - 8, Math.max(1.5, w / frames.length), 8);
+      }
+      const cx = (activeIdx / Math.max(1, frames.length - 1)) * w;
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.stroke();
+    }
+
+    function updateJointInspector(joints3D) {
+      if (!joints3D || joints3D.length < 33) {
+        els.jointList.innerHTML = '<p class="muted-text">ランドマーク検出時に表示します。</p>';
+        return;
+      }
+      els.jointList.innerHTML = KEY_JOINT_INDICES.map((idx) => {
+        const p = joints3D[idx];
+        return `<div class="joint-item"><span>${idx}:${POSE_LANDMARK_NAMES[idx]}</span><span>${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}</span></div>`;
+      }).join("");
+    }
+
+    function applyFrameToScene(frame) {
+      if (!frame?.joints3D) return;
+      state.latestJoints3D = frame.joints3D;
+      viewport.updateJoints(frame.joints3D);
+      if (state.rigged && state.applyMotionToRig) {
+        applyMotionToRigBones(frame.joints3D, state.rigged);
+      }
+    }
+
+    async function handleToggleCamera() {
+      if (state.cameraActive) {
+        if (state.mode === "RECORDING" || state.mode === "PAUSED") handleStop();
+        tracker.stop();
+        state.cameraActive = false;
+        els.cameraPlaceholder.classList.remove("hidden");
+        els.cameraStatus.textContent = "停止中";
+        els.trackingState.textContent = "トラッキング: 未検出";
+        els.trackingState.className = "badge-neutral";
+        draw2DOverlay(els.overlayCanvas, els.video, null);
+        if (state.mode === "LIVE") setMode("IDLE");
+        syncControls();
+        return;
+      }
+      els.cameraStatus.textContent = "起動中...";
+      try {
+        await tracker.startCamera(els.video, state.quality);
+        els.video.style.transform = state.mirror ? "scaleX(-1)" : "scaleX(1)";
+        state.cameraActive = true;
+        els.cameraPlaceholder.classList.add("hidden");
+        els.cameraStatus.textContent = "稼働中";
+        if (state.mode === "IDLE") setMode("LIVE");
+        syncControls();
+        showToast("カメラとPose Landmarkerを起動しました。", "success");
+      } catch (err) {
+        els.cameraStatus.textContent = "エラー";
+        const msg = err?.name === "NotAllowedError"
+          ? "カメラの権限が許可されていません。ブラウザ設定からカメラを許可してください。"
+          : `カメラ起動に失敗しました: ${err?.message || err}`;
+        showToast(msg, "error");
+        syncControls();
+      }
+    }
+
+    function handleRecord() {
+      if (!state.cameraActive) return;
+      state.recordedFrames = [];
+      state.activeMotion = null;
+      state.recordStartMs = performance.now();
+      state.recordPausedAccumMs = 0;
+      state.playIndex = 0;
+      els.infoRecFrames.textContent = "0";
+      setMode("RECORDING");
+      updateTimelineUI();
+    }
+
+    function handlePause() {
+      if (state.mode !== "RECORDING") return;
+      state.pauseStartedAtMs = performance.now();
+      setMode("PAUSED");
+    }
+
+    function handleResume() {
+      if (state.mode !== "PAUSED") return;
+      state.recordPausedAccumMs += performance.now() - state.pauseStartedAtMs;
+      setMode("RECORDING");
+    }
+
+    function handleStop() {
+      if (state.mode === "RECORDING" || state.mode === "PAUSED") {
+        const frames = state.recordedFrames;
+        const durationSec = frames.length ? frames[frames.length - 1].timestampMs / 1000 : 0;
+        state.activeMotion = {
+          id: `motion_${Date.now()}`,
+          name: `motion_${new Date().toISOString().slice(11, 19).replace(/:/g, "")}`,
+          createdAt: Date.now(),
+          durationSec,
+          frames
+        };
+        state.playIndex = Math.max(0, frames.length - 1);
+        setMode(state.cameraActive ? "LIVE" : "IDLE");
+        updateTimelineUI();
+        showToast(`録画停止（${frames.length}フレーム / ${durationSec.toFixed(2)}s）`, "success");
+      } else if (state.mode === "PLAYING") {
+        setMode(state.cameraActive ? "LIVE" : "IDLE");
+        updateTimelineUI();
+      }
+    }
+
+    function handlePlay() {
+      const frames = getTimelineFrames();
+      if (!frames.length) return;
+      if (state.playIndex >= frames.length - 1) state.playIndex = 0;
+      state.lastPlayTickMs = performance.now();
+      setMode("PLAYING");
+    }
+
+    function handleReplay() {
+      const frames = getTimelineFrames();
+      if (!frames.length) return;
+      state.playIndex = 0;
+      state.lastPlayTickMs = performance.now();
+      applyFrameToScene(frames[0]);
+      updateTimelineUI();
+      setMode("PLAYING");
+    }
+
+    function stepFrame(delta) {
+      const frames = getTimelineFrames();
+      if (!frames.length) return;
+      if (state.mode === "PLAYING") setMode(state.cameraActive ? "LIVE" : "IDLE");
+      state.playIndex = Math.max(0, Math.min(frames.length - 1, state.playIndex + delta));
+      applyFrameToScene(frames[state.playIndex]);
+      updateTimelineUI();
+    }
+
+    async function refreshProjectList(selectId = null) {
+      try {
+        const list = await listMotionsFromDB();
+        els.projectSelect.innerHTML = '<option value="">-- 保存済みモーション --</option>';
+        for (const item of list) {
+          const opt = document.createElement("option");
+          opt.value = item.id;
+          opt.textContent = `${item.name} (${item.frames?.length || 0}f)`;
+          els.projectSelect.appendChild(opt);
+        }
+        if (selectId) els.projectSelect.value = selectId;
+        syncControls();
+      } catch (err) {
+        showToast(`DB一覧エラー: ${err.message}`, "error");
+      }
+    }
+
+    async function handleSaveMotion() {
+      const frames = getTimelineFrames();
+      if (!frames.length) return;
+      const name = window.prompt("保存するモーション名:", state.activeMotion?.name || `motion_${Date.now()}`);
+      if (!name) return;
+      const record = {
+        id: state.activeMotion?.id || `motion_${Date.now()}`,
+        name: name.trim(),
+        createdAt: Date.now(),
+        durationSec: frames[frames.length - 1].timestampMs / 1000,
+        frames
+      };
+      state.activeMotion = record;
+      await saveMotionToDB(record);
+      await refreshProjectList(record.id);
+      showToast(`「${record.name}」を保存しました。`, "success");
+    }
+
+    async function handleLoadProject() {
+      const id = els.projectSelect.value;
+      if (!id) return;
+      const record = await getMotionFromDB(id);
+      if (!record?.frames?.length) return;
+      state.activeMotion = record;
+      state.recordedFrames = record.frames;
+      state.playIndex = 0;
+      els.infoRecFrames.textContent = String(record.frames.length);
+      setMode(state.cameraActive ? "LIVE" : "IDLE");
+      applyFrameToScene(record.frames[0]);
+      updateTimelineUI();
+      showToast(`「${record.name}」を読み込みました。`, "success");
+    }
+
+    async function handleDeleteProject() {
+      const id = els.projectSelect.value;
+      if (!id) return;
+      await deleteMotionFromDB(id);
+      if (state.activeMotion?.id === id) state.activeMotion = null;
+      await refreshProjectList(null);
+      showToast("削除しました。", "info");
+    }
+
+    async function handleExportJson() {
+      let record = state.activeMotion;
+      if (els.projectSelect.value && (!record || record.id !== els.projectSelect.value)) {
+        record = await getMotionFromDB(els.projectSelect.value);
+      }
+      if (!record && state.recordedFrames.length) {
+        record = {
+          id: `motion_${Date.now()}`,
+          name: "recorded_motion",
+          createdAt: Date.now(),
+          durationSec: state.recordedFrames[state.recordedFrames.length - 1].timestampMs / 1000,
+          frames: state.recordedFrames
+        };
+      }
+      if (!record?.frames?.length) return;
+      const blob = new Blob([JSON.stringify(record, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${record.name}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function bindEvents() {
+      els.tabRig.addEventListener("click", () => {
+        els.tabRig.classList.add("active"); els.tabMotion.classList.remove("active");
+        els.paneRig.classList.add("active"); els.paneMotion.classList.remove("active");
+      });
+      els.tabMotion.addEventListener("click", () => {
+        els.tabMotion.classList.add("active"); els.tabRig.classList.remove("active");
+        els.paneMotion.classList.add("active"); els.paneRig.classList.remove("active");
+      });
+
+      els.btnLoadModel.addEventListener("click", () => els.modelFileInput.click());
+      els.modelFileInput.addEventListener("change", (e) => handleModelFile(e.target.files?.[0]));
+      els.btnSampleMannequin.addEventListener("click", () => {
+        const sample = createSingleMeshMannequin();
+        attachSourceModel(sample, "SampleMannequin_SingleMesh.glb(sim)");
+        showToast("単一メッシュの人型サンプルを生成しました。「自動リギング実行」を押してください。", "info");
+      });
+      els.btnAutoRig.addEventListener("click", () => runAutoRig());
+
+      els.boneSelect.addEventListener("change", () => {
+        state.selectedBoneName = els.boneSelect.value;
+        renderBoneHierarchy();
+        syncBoneEditorFields();
+        if (state.rigged) viewport.rebuildBoneViz(state.rigged.bones, state.selectedBoneName, state.showBones);
+      });
+
+      [els.bonePosX, els.bonePosY, els.bonePosZ].forEach((inp) => {
+        inp.addEventListener("change", applyManualJointPosition);
+      });
+      els.boneLengthSlider.addEventListener("input", applyManualBoneLength);
+      els.weightSmoothSlider.addEventListener("input", () => {
+        state.weightSmoothness = parseFloat(els.weightSmoothSlider.value);
+        els.weightSmoothVal.textContent = state.weightSmoothness.toFixed(2);
+      });
+      els.btnFlipLr.addEventListener("click", flipLeftRightJoints);
+      els.btnReapplyWeights.addEventListener("click", reapplySkinWeights);
+      els.btnResetRig.addEventListener("click", () => {
+        if (!state.sourceObject) return;
+        const a = analyzeMeshAndEstimateJoints(state.sourceObject);
+        runAutoRig(a.joints, {}, 1.5);
+        showToast("自動推定の初期リグへ戻しました。", "info");
+      });
+
+      els.chkApplyMotion.addEventListener("change", () => {
+        state.applyMotionToRig = els.chkApplyMotion.checked;
+        syncControls();
+      });
+      els.chkShowBones.addEventListener("change", () => {
+        state.showBones = els.chkShowBones.checked;
+        viewport.boneVizGroup.visible = state.showBones;
+      });
+      els.chkWireframe.addEventListener("change", () => {
+        state.wireframe = els.chkWireframe.checked;
+        viewport.setWireframe(state.wireframe);
+      });
+
+      els.btnToggleCamera.addEventListener("click", handleToggleCamera);
+      els.btnResetCamera.addEventListener("click", () => viewport.resetCamera());
+      els.chkMirror.addEventListener("change", () => {
+        state.mirror = els.chkMirror.checked;
+        els.video.style.transform = state.mirror ? "scaleX(-1)" : "scaleX(1)";
+      });
+      els.chk2dLabels.addEventListener("change", () => { state.showLabels = els.chk2dLabels.checked; });
+
+      els.smoothingSlider.addEventListener("input", () => {
+        state.smoothing = parseFloat(els.smoothingSlider.value);
+        els.smoothingVal.textContent = state.smoothing.toFixed(2);
+      });
+      els.scaleSlider.addEventListener("input", () => {
+        state.scale = parseFloat(els.scaleSlider.value);
+        els.scaleVal.textContent = state.scale.toFixed(2);
+      });
+      els.chkWorldDepth.addEventListener("change", () => { state.useWorldDepth = els.chkWorldDepth.checked; });
+
+      els.qualitySelect.addEventListener("change", async () => {
+        state.quality = els.qualitySelect.value;
+        if (state.cameraActive) {
+          tracker.stop(); state.cameraActive = false;
+          await handleToggleCamera();
+        }
+      });
+
+      els.btnRecord.addEventListener("click", handleRecord);
+      els.btnPause.addEventListener("click", handlePause);
+      els.btnResume.addEventListener("click", handleResume);
+      els.btnStop.addEventListener("click", handleStop);
+      els.btnPlay.addEventListener("click", handlePlay);
+      els.btnReplay.addEventListener("click", handleReplay);
+      els.btnStepPrev.addEventListener("click", () => stepFrame(-1));
+      els.btnStepNext.addEventListener("click", () => stepFrame(1));
+      els.speedSelect.addEventListener("change", () => {
+        state.playbackSpeed = parseFloat(els.speedSelect.value) || 1.0;
+        state.lastPlayTickMs = performance.now();
+      });
+
+      els.scrubber.addEventListener("input", () => {
+        const frames = getTimelineFrames();
+        if (!frames.length) return;
+        if (state.mode === "PLAYING") setMode(state.cameraActive ? "LIVE" : "IDLE");
+        state.playIndex = Math.max(0, Math.min(frames.length - 1, parseInt(els.scrubber.value, 10) || 0));
+        applyFrameToScene(frames[state.playIndex]);
+        updateTimelineUI();
+      });
+
+      els.btnSaveMotion.addEventListener("click", handleSaveMotion);
+      els.btnLoadProject.addEventListener("click", handleLoadProject);
+      els.btnDeleteProject.addEventListener("click", handleDeleteProject);
+      els.btnExportJson.addEventListener("click", handleExportJson);
+      els.projectSelect.addEventListener("change", syncControls);
+    }
+
+    function mainLoop(nowMs) {
+      requestAnimationFrame(mainLoop);
+
+      fpsFrames++;
+      if (nowMs - fpsLastSampleMs >= 500) {
+        currentFps = Math.round((fpsFrames * 1000) / (nowMs - fpsLastSampleMs));
+        fpsFrames = 0;
+        fpsLastSampleMs = nowMs;
+        const inf = tracker.lastInferenceMs ? `${tracker.lastInferenceMs.toFixed(1)}ms` : "--ms";
+        els.perfReadout.textContent = `FPS: ${currentFps} | 推論: ${inf}`;
+      }
+
+      if (state.cameraActive && state.mode !== "PLAYING") {
+        const det = tracker.detectFrame(nowMs);
+        if (det) {
+          if (det.landmarks2D?.length >= 33) {
+            const joints3D = build3DJointsFromLandmarks(det.landmarks2D, det.worldLandmarks, {
+              scale: state.scale,
+              useWorldDepth: state.useWorldDepth,
+              prevJoints: state.latestJoints3D,
+              smoothing: state.smoothing
+            });
+            state.latestJoints3D = joints3D;
+            viewport.updateJoints(joints3D);
+            if (state.rigged && state.applyMotionToRig) {
+              applyMotionToRigBones(joints3D, state.rigged);
+            }
+
+            els.trackingState.textContent = "トラッキング: 検出中 (33点)";
+            els.trackingState.className = "badge-neutral badge-tracked";
+            els.infoDetected.textContent = "人物検出中";
+            els.infoLmCount.textContent = `${det.landmarks2D.length} / 33`;
+
+            draw2DOverlay(els.overlayCanvas, els.video, det.landmarks2D, {
+              mirror: state.mirror,
+              showLabels: state.showLabels
+            });
+
+            if (state.mode === "RECORDING") {
+              const tsMs = Math.max(0, Math.round(nowMs - state.recordStartMs - state.recordPausedAccumMs));
+              state.recordedFrames.push({ timestampMs: tsMs, joints3D, landmarks2D: det.landmarks2D });
+              state.playIndex = state.recordedFrames.length - 1;
+              els.infoRecFrames.textContent = String(state.recordedFrames.length);
+              updateTimelineUI();
+            }
+
+            if (nowMs - lastInspectorMs > 120) {
+              lastInspectorMs = nowMs;
+              updateJointInspector(joints3D);
+            }
+          } else {
+            draw2DOverlay(els.overlayCanvas, els.video, null);
+            els.trackingState.textContent = "トラッキング: 再認識待機中";
+            els.trackingState.className = "badge-neutral";
+            els.infoDetected.textContent = "未検出（再探索中）";
+            els.infoLmCount.textContent = "0 / 33";
+          }
+        }
+      }
+
+      if (state.mode === "PLAYING" && state.activeMotion?.frames?.length) {
+        const frames = state.activeMotion.frames;
+        const elapsedMs = (nowMs - state.lastPlayTickMs) * state.playbackSpeed;
+        state.lastPlayTickMs = nowMs;
+        const targetTs = (frames[state.playIndex]?.timestampMs || 0) + elapsedMs;
+        while (state.playIndex < frames.length - 1 && frames[state.playIndex + 1].timestampMs <= targetTs) {
+          state.playIndex++;
+        }
+        applyFrameToScene(frames[state.playIndex]);
+        updateTimelineUI();
+
+        if (nowMs - lastInspectorMs > 120) {
+          lastInspectorMs = nowMs;
+          updateJointInspector(frames[state.playIndex].joints3D);
+        }
+        if (state.playIndex >= frames.length - 1) {
+          setMode(state.cameraActive ? "LIVE" : "IDLE");
+          updateTimelineUI();
+        }
+      }
+
+      viewport.render();
+    }
+
+    async function init() {
+      bindEvents();
+      syncControls();
+      updateTimelineUI();
+      await refreshProjectList(null);
+      requestAnimationFrame(mainLoop);
+    }
+
+    init();
+  </script>
+</body>
+</html>
+```[cite: 10]
