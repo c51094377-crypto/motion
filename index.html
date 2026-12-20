@@ -819,8 +819,8 @@
 
     // 四角い胴体枠をなくし、背骨1本（肩中点〜腰中点）＋肩ライン＋腰ラインの棒人間に
     const LIMB_CONNECTIONS = [
-      [11, 12, "torso"], // 肩ライン
-      [23, 24, "torso"], // 腰ライン
+      [11, 12, "torso"],
+      [23, 24, "torso"],
       [11, 13, "arm"], [13, 15, "arm"],
       [12, 14, "arm"], [14, 16, "arm"],
       [23, 25, "leg"], [25, 27, "leg"], [27, 29, "leg"], [27, 31, "leg"], [29, 31, "leg"],
@@ -1036,7 +1036,6 @@
       return out;
     }
 
-    // 瞼（まばたき）と目線（視線方向）の判定
     function extractEyeGaze(faceResult, mirror = true) {
       const lm = faceResult?.faceLandmarks?.[0];
       if (!lm || lm.length < 478) return null;
@@ -1051,7 +1050,7 @@
 
         const width = Math.max(1e-5, dist(outer, inner));
         const height = dist(top, bottom);
-        const ear = height / width; // 瞼の開き具合（0.18以下なら閉じ気味）
+        const ear = height / width;
         const isClosed = ear < 0.19;
 
         const minX = Math.min(outer.x, inner.x);
@@ -1286,11 +1285,9 @@
         y: offsetY + lm.y * drawH
       });
 
-      // 背骨1本の棒人間描画（四角い胴体はなし）
       const landmarks2D = frameData?.landmarks2D;
       if (landmarks2D && landmarks2D.length >= 33) {
-        ctx.lineWidth = 3;
-        // 肩・腰のラインと手足
+        ctx.lineWidth = 2.5;
         for (const [a, b, group] of LIMB_CONNECTIONS) {
           const pA = toCanvas(landmarks2D[a]);
           const pB = toCanvas(landmarks2D[b]);
@@ -1305,14 +1302,15 @@
         const midSho = { x: (lSho.x + rSho.x) * 0.5, y: (lSho.y + rSho.y) * 0.5 };
         const midHip = { x: (lHip.x + rHip.x) * 0.5, y: (lHip.y + rHip.y) * 0.5 };
         ctx.strokeStyle = "#38bdf8";
-        ctx.lineWidth = 3.5;
+        ctx.lineWidth = 3;
         ctx.beginPath(); ctx.moveTo(midSho.x, midSho.y); ctx.lineTo(midHip.x, midHip.y); ctx.stroke();
 
-        // 関節点（11〜32）
+        // 関節点（11〜32）：手首・足首も含め小さめに表示
         for (let i = 11; i < 33; i++) {
           const p = toCanvas(landmarks2D[i]);
-          ctx.fillStyle = "#ffffff";
-          ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill();
+          const isExtremity = i === 15 || i === 16 || i === 27 || i === 28;
+          ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+          ctx.beginPath(); ctx.arc(p.x, p.y, isExtremity ? 1.5 : 2.2, 0, Math.PI * 2); ctx.fill();
           if (showLabels) {
             ctx.font = "10px monospace";
             ctx.fillStyle = "#e6edf7";
@@ -1331,9 +1329,8 @@
           const bottom = toCanvas(eye.bottom);
           const iris = toCanvas(eye.iris);
 
-          // 瞼ライン
           ctx.strokeStyle = eye.isClosed ? "#ef4444" : "#38bdf8";
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 1.8;
           ctx.beginPath();
           ctx.moveTo(outer.x, outer.y);
           ctx.lineTo(top.x, top.y);
@@ -1342,18 +1339,17 @@
           ctx.closePath();
           ctx.stroke();
 
-          // 開いている時だけ黒目点＋視線ベクトル
           if (!eye.isClosed) {
             ctx.fillStyle = "#facc15";
             ctx.beginPath();
-            ctx.arc(iris.x, iris.y, 3.2, 0, Math.PI * 2);
+            ctx.arc(iris.x, iris.y, 2.2, 0, Math.PI * 2);
             ctx.fill();
 
             ctx.strokeStyle = "#facc15";
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 1.8;
             ctx.beginPath();
             ctx.moveTo(iris.x, iris.y);
-            ctx.lineTo(iris.x + eye.gx * 52, iris.y + eye.gy * 52);
+            ctx.lineTo(iris.x + eye.gx * 42, iris.y + eye.gy * 42);
             ctx.stroke();
           }
         };
@@ -1361,12 +1357,12 @@
         drawEye(eyeGaze.right);
       }
 
-      // 5本指の棒人間ライン描画
+      // 5本指の棒人間ライン描画（点も小さめに）
       const hands = frameData?.hands || [];
       for (const hand of hands) {
         if (!hand?.landmarks || hand.landmarks.length < 21) continue;
         ctx.strokeStyle = "#facc15";
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 1.8;
         for (const [a, b] of HAND_CONNECTIONS) {
           const pA = toCanvas(hand.landmarks[a]);
           const pB = toCanvas(hand.landmarks[b]);
@@ -1375,7 +1371,7 @@
         for (let i = 0; i < 21; i++) {
           const pt = toCanvas(hand.landmarks[i]);
           ctx.fillStyle = i % 4 === 0 ? "#f472b6" : "#ffffff";
-          ctx.beginPath(); ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 1.6, 0, Math.PI * 2); ctx.fill();
         }
       }
     }
@@ -1713,11 +1709,13 @@
           this.scene.add(this.skeletonGroup);
 
           this.jointMeshes = [];
-          const sphereGeo = new THREE.SphereGeometry(0.036, 12, 10);
+          const sphereGeo = new THREE.SphereGeometry(0.022, 10, 8);
+          const extGeo = new THREE.SphereGeometry(0.015, 8, 8);
           for (let i = 0; i < 33; i++) {
             const group = LANDMARK_GROUPS[i] || "torso";
+            const isExtremity = i === 15 || i === 16 || i === 27 || i === 28;
             const mat = new THREE.MeshStandardMaterial({ color: GROUP_COLORS[group] ?? 0x38bdf8, roughness: 0.35 });
-            const mesh = new THREE.Mesh(sphereGeo, mat);
+            const mesh = new THREE.Mesh(isExtremity ? extGeo : sphereGeo, mat);
             mesh.visible = false;
             this.skeletonGroup.add(mesh);
             this.jointMeshes.push(mesh);
@@ -1734,19 +1732,17 @@
             this.boneLines.push(line);
           }
 
-          // 3D 背骨1本（肩中点〜腰中点）
           const spineGeo = new THREE.BufferGeometry();
           spineGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3));
           this.spineLine = new THREE.Line(spineGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8 }));
           this.spineLine.visible = false;
           this.skeletonGroup.add(this.spineLine);
 
-          // 3D 5本指棒人間（左右各21点＋棒線）
           this.handGroup = new THREE.Group();
           this.scene.add(this.handGroup);
           this.handSpheres = [];
           this.handLines = [];
-          const fingerGeo = new THREE.SphereGeometry(0.015, 8, 8);
+          const fingerGeo = new THREE.SphereGeometry(0.01, 8, 8);
           const fingerMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
           for (let i = 0; i < 42; i++) {
             const m = new THREE.Mesh(fingerGeo, fingerMat);
@@ -1840,7 +1836,7 @@
         for (const b of bones) {
           const isSelected = b.name === selectedBoneName;
           const sphere = new THREE.Mesh(
-            new THREE.SphereGeometry(isSelected ? 0.045 : 0.03, 12, 10),
+            new THREE.SphereGeometry(isSelected ? 0.032 : 0.02, 10, 8),
             new THREE.MeshBasicMaterial({
               color: isSelected ? 0xfacc15 : 0x38bdf8,
               depthTest: false
@@ -1941,7 +1937,6 @@
           line.visible = true;
         }
 
-        // 背骨1本（肩中点〜腰中点）更新
         const lSho = joints3D[11], rSho = joints3D[12], lHip = joints3D[23], rHip = joints3D[24];
         if (lSho && rSho && lHip && rHip) {
           const attr = this.spineLine.geometry.getAttribute("position");
@@ -1957,7 +1952,6 @@
           this.spineLine.visible = false;
         }
 
-        // 3D 5本指棒人間更新
         this.handSpheres.forEach((m) => (m.visible = false));
         this.handLines.forEach((l) => (l.visible = false));
         for (let h = 0; h < Math.min(2, hands.length); h++) {
