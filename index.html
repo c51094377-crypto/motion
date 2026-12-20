@@ -817,7 +817,6 @@
     const GROUP_COLORS = { head: 0xfacc15, torso: 0x38bdf8, arm: 0xf472b6, leg: 0x4ade80 };
     const GROUP_HEX = { head: "#facc15", torso: "#38bdf8", arm: "#f472b6", leg: "#4ade80" };
 
-    // 四角い胴体枠をなくし、背骨1本（肩中点〜腰中点）＋肩ライン＋腰ラインの棒人間に
     const LIMB_CONNECTIONS = [
       [11, 12, "torso"],
       [23, 24, "torso"],
@@ -827,7 +826,6 @@
       [24, 26, "leg"], [26, 28, "leg"], [28, 30, "leg"], [28, 32, "leg"], [30, 32, "leg"]
     ];
 
-    // 5本指（0=手首, 1-4=親指, 5-8=人差指, 9-12=中指, 13-16=薬指, 17-20=小指）
     const HAND_CONNECTIONS = [
       [0, 1], [1, 2], [2, 3], [3, 4],
       [0, 5], [5, 6], [6, 7], [7, 8],
@@ -837,6 +835,7 @@
     ];
 
     const KEY_JOINT_INDICES = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+    const EXTREMITIES = new Set([15, 16, 27, 28]);
 
     const RIG_BONE_DEFS = [
       { name: "hips", parent: null, group: "torso" },
@@ -953,9 +952,12 @@
       });
     }
 
-    function smoothScalar(prev, next, baseSmoothness, jitterDeadband = 0.002) {
+    function smoothScalar(prev, next, baseSmoothness, jitterDeadband = 0.002, maxStep = Infinity) {
       if (prev === null || prev === undefined || Number.isNaN(prev)) return next;
-      const diff = next - prev;
+      let diff = next - prev;
+      if (Math.abs(diff) > maxStep) {
+        diff = Math.sign(diff) * maxStep;
+      }
       const absDiff = Math.abs(diff);
       if (absDiff < jitterDeadband) return prev;
       const speedFactor = Math.min(1, absDiff * 14);
@@ -981,24 +983,29 @@
         const lm2 = landmarks2D[i];
         const lmW = hasWorld ? worldLandmarks[i] : null;
         const vis = lm2.visibility ?? lmW?.visibility ?? 1;
+        const isExt = EXTREMITIES.has(i);
 
         let x, y, z;
         if (lmW && useWorldDepth && vis >= 0.25) {
+          const depthMult = isExt ? 0.45 : 0.75;
           x = (lmW.x + hipCenter2D.x * 0.75) * scale;
           y = (-lmW.y + 1.05 + hipCenter2D.y * 0.65) * scale;
-          z = -lmW.z * scale * 0.75;
+          z = -lmW.z * scale * depthMult;
         } else {
           x = ((lm2.x - 0.5) * 2.0) * scale;
           y = (-(lm2.y - 0.5) * 2.0 + 0.6) * scale;
-          z = (-(lm2.z || 0)) * scale * 0.6;
+          z = (-(lm2.z || 0)) * scale * (isExt ? 0.35 : 0.6);
         }
 
         const prev = prevJoints?.[i];
         if (prev && smoothing > 0) {
-          const adjSmooth = vis < 0.35 ? Math.min(0.95, smoothing + 0.18) : smoothing;
-          x = smoothScalar(prev.x, x, adjSmooth, 0.003);
-          y = smoothScalar(prev.y, y, adjSmooth, 0.003);
-          z = smoothScalar(prev.z, z, adjSmooth, 0.004);
+          const adjSmooth = isExt
+            ? Math.min(0.95, smoothing + 0.14)
+            : (vis < 0.35 ? Math.min(0.95, smoothing + 0.18) : smoothing);
+          const maxStep = isExt ? 0.16 : Infinity;
+          x = smoothScalar(prev.x, x, adjSmooth, 0.003, maxStep);
+          y = smoothScalar(prev.y, y, adjSmooth, 0.003, maxStep);
+          z = smoothScalar(prev.z, z, adjSmooth, 0.004, maxStep);
         }
 
         result[i] = {
@@ -1025,9 +1032,9 @@
         const pts = rawPts.map((pt, idx) => {
           const prevPt = prevHand?.landmarks?.[idx];
           return {
-            x: prevPt ? smoothScalar(prevPt.x, pt.x, smoothing, 0.0015) : pt.x,
-            y: prevPt ? smoothScalar(prevPt.y, pt.y, smoothing, 0.0015) : pt.y,
-            z: prevPt ? smoothScalar(prevPt.z ?? 0, pt.z ?? 0, smoothing, 0.002) : (pt.z ?? 0)
+            x: prevPt ? smoothScalar(prevPt.x, pt.x, smoothing, 0.0015, 0.08) : pt.x,
+            y: prevPt ? smoothScalar(prevPt.y, pt.y, smoothing, 0.0015, 0.08) : pt.y,
+            z: prevPt ? smoothScalar(prevPt.z ?? 0, pt.z ?? 0, smoothing, 0.002, 0.08) : (pt.z ?? 0)
           };
         });
 
@@ -1294,7 +1301,6 @@
           ctx.strokeStyle = GROUP_HEX[group] || "#38bdf8";
           ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
         }
-        // 背骨1本（肩中点〜腰中点）
         const lSho = toCanvas(landmarks2D[11]);
         const rSho = toCanvas(landmarks2D[12]);
         const lHip = toCanvas(landmarks2D[23]);
@@ -1305,12 +1311,11 @@
         ctx.lineWidth = 3;
         ctx.beginPath(); ctx.moveTo(midSho.x, midSho.y); ctx.lineTo(midHip.x, midHip.y); ctx.stroke();
 
-        // 関節点（11〜32）：手首・足首も含め小さめに表示
         for (let i = 11; i < 33; i++) {
           const p = toCanvas(landmarks2D[i]);
-          const isExtremity = i === 15 || i === 16 || i === 27 || i === 28;
+          const isExtremity = EXTREMITIES.has(i);
           ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
-          ctx.beginPath(); ctx.arc(p.x, p.y, isExtremity ? 1.5 : 2.2, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(p.x, p.y, isExtremity ? 1.4 : 2.2, 0, Math.PI * 2); ctx.fill();
           if (showLabels) {
             ctx.font = "10px monospace";
             ctx.fillStyle = "#e6edf7";
@@ -1319,7 +1324,6 @@
         }
       }
 
-      // 瞼（まばたき）＆目線（視線方向）のミニマル表示
       const eyeGaze = frameData?.eyeGaze;
       if (eyeGaze) {
         const drawEye = (eye) => {
@@ -1357,7 +1361,6 @@
         drawEye(eyeGaze.right);
       }
 
-      // 5本指の棒人間ライン描画（点も小さめに）
       const hands = frameData?.hands || [];
       for (const hand of hands) {
         if (!hand?.landmarks || hand.landmarks.length < 21) continue;
@@ -1371,7 +1374,7 @@
         for (let i = 0; i < 21; i++) {
           const pt = toCanvas(hand.landmarks[i]);
           ctx.fillStyle = i % 4 === 0 ? "#f472b6" : "#ffffff";
-          ctx.beginPath(); ctx.arc(pt.x, pt.y, 1.6, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, i === 0 ? 1.4 : 1.6, 0, Math.PI * 2); ctx.fill();
         }
       }
     }
@@ -1709,11 +1712,11 @@
           this.scene.add(this.skeletonGroup);
 
           this.jointMeshes = [];
-          const sphereGeo = new THREE.SphereGeometry(0.022, 10, 8);
-          const extGeo = new THREE.SphereGeometry(0.015, 8, 8);
+          const sphereGeo = new THREE.SphereGeometry(0.016, 10, 8);
+          const extGeo = new THREE.SphereGeometry(0.008, 8, 8);
           for (let i = 0; i < 33; i++) {
             const group = LANDMARK_GROUPS[i] || "torso";
-            const isExtremity = i === 15 || i === 16 || i === 27 || i === 28;
+            const isExtremity = EXTREMITIES.has(i);
             const mat = new THREE.MeshStandardMaterial({ color: GROUP_COLORS[group] ?? 0x38bdf8, roughness: 0.35 });
             const mesh = new THREE.Mesh(isExtremity ? extGeo : sphereGeo, mat);
             mesh.visible = false;
@@ -1742,7 +1745,7 @@
           this.scene.add(this.handGroup);
           this.handSpheres = [];
           this.handLines = [];
-          const fingerGeo = new THREE.SphereGeometry(0.01, 8, 8);
+          const fingerGeo = new THREE.SphereGeometry(0.006, 8, 8);
           const fingerMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
           for (let i = 0; i < 42; i++) {
             const m = new THREE.Mesh(fingerGeo, fingerMat);
@@ -1835,8 +1838,10 @@
 
         for (const b of bones) {
           const isSelected = b.name === selectedBoneName;
+          const isExt = b.name.endsWith("_wrist") || b.name.endsWith("_ankle");
+          const radius = isSelected ? 0.024 : (isExt ? 0.01 : 0.016);
           const sphere = new THREE.Mesh(
-            new THREE.SphereGeometry(isSelected ? 0.032 : 0.02, 10, 8),
+            new THREE.SphereGeometry(radius, 10, 8),
             new THREE.MeshBasicMaterial({
               color: isSelected ? 0xfacc15 : 0x38bdf8,
               depthTest: false
@@ -1954,6 +1959,7 @@
 
         this.handSpheres.forEach((m) => (m.visible = false));
         this.handLines.forEach((l) => (l.visible = false));
+        const handScale = scale * 0.45;
         for (let h = 0; h < Math.min(2, hands.length); h++) {
           const hand = hands[h];
           if (!hand?.landmarks || hand.landmarks.length < 21) continue;
@@ -1964,9 +1970,9 @@
           const positions = [];
           for (let k = 0; k < 21; k++) {
             const pt = hand.landmarks[k];
-            const px = wristJoint.x + (pt.x - baseWrist.x) * scale * 1.6;
-            const py = wristJoint.y - (pt.y - baseWrist.y) * scale * 1.6;
-            const pz = wristJoint.z - ((pt.z ?? 0) - (baseWrist.z ?? 0)) * scale * 1.6;
+            const px = wristJoint.x + (pt.x - baseWrist.x) * handScale;
+            const py = wristJoint.y - (pt.y - baseWrist.y) * handScale;
+            const pz = wristJoint.z - ((pt.z ?? 0) - (baseWrist.z ?? 0)) * handScale;
             positions.push([px, py, pz]);
             const sphere = this.handSpheres[offsetBase + k];
             if (sphere) {
