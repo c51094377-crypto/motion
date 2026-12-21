@@ -828,24 +828,24 @@
 
     // 検出された線分（ボーン）定義：各セグメントがどの2点（または算出点）を結ぶかを定義
     const SEGMENT_DEFS = [
-      { name: "spine", group: "torso", radius: 0.085, getEndpoints: (j) => {
+      { name: "spine", group: "torso", radius: 0.085, maxLenFactor: 1.45, getEndpoints: (j) => {
         const midSho = [(j[11].x + j[12].x) * 0.5, (j[11].y + j[12].y) * 0.5, (j[11].z + j[12].z) * 0.5];
         const midHip = [(j[23].x + j[24].x) * 0.5, (j[23].y + j[24].y) * 0.5, (j[23].z + j[24].z) * 0.5];
         return [midHip, midSho];
       }},
-      { name: "head_neck", group: "head", radius: 0.075, getEndpoints: (j) => {
+      { name: "head_neck", group: "head", radius: 0.075, maxLenFactor: 1.4, getEndpoints: (j) => {
         const midSho = [(j[11].x + j[12].x) * 0.5, (j[11].y + j[12].y) * 0.5, (j[11].z + j[12].z) * 0.5];
         const nose = j[0];
         const headTop = [nose.x, Math.max(midSho[1] + 0.16, nose.y + 0.06), nose.z];
         return [midSho, headTop];
       }},
-      { name: "left_upper_arm", group: "arm", radius: 0.045, getEndpoints: (j) => [
+      { name: "left_upper_arm", group: "arm", radius: 0.045, maxLenFactor: 1.35, getEndpoints: (j) => [
         [j[11].x, j[11].y, j[11].z], [j[13].x, j[13].y, j[13].z]
       ]},
-      { name: "left_forearm", group: "arm", radius: 0.038, getEndpoints: (j) => [
+      { name: "left_forearm", group: "arm", radius: 0.038, maxLenFactor: 1.35, getEndpoints: (j) => [
         [j[13].x, j[13].y, j[13].z], [j[15].x, j[15].y, j[15].z]
       ]},
-      { name: "left_hand", group: "arm", radius: 0.032, getEndpoints: (j) => {
+      { name: "left_hand", group: "arm", radius: 0.032, maxLenFactor: 1.4, getEndpoints: (j) => {
         const tip = [
           ((j[19]?.x ?? j[15].x) + (j[17]?.x ?? j[15].x)) * 0.5,
           ((j[19]?.y ?? j[15].y) + (j[17]?.y ?? j[15].y)) * 0.5,
@@ -853,13 +853,13 @@
         ];
         return [[j[15].x, j[15].y, j[15].z], tip];
       }},
-      { name: "right_upper_arm", group: "arm", radius: 0.045, getEndpoints: (j) => [
+      { name: "right_upper_arm", group: "arm", radius: 0.045, maxLenFactor: 1.35, getEndpoints: (j) => [
         [j[12].x, j[12].y, j[12].z], [j[14].x, j[14].y, j[14].z]
       ]},
-      { name: "right_forearm", group: "arm", radius: 0.038, getEndpoints: (j) => [
+      { name: "right_forearm", group: "arm", radius: 0.038, maxLenFactor: 1.35, getEndpoints: (j) => [
         [j[14].x, j[14].y, j[14].z], [j[16].x, j[16].y, j[16].z]
       ]},
-      { name: "right_hand", group: "arm", radius: 0.032, getEndpoints: (j) => {
+      { name: "right_hand", group: "arm", radius: 0.032, maxLenFactor: 1.4, getEndpoints: (j) => {
         const tip = [
           ((j[20]?.x ?? j[16].x) + (j[18]?.x ?? j[16].x)) * 0.5,
           ((j[20]?.y ?? j[16].y) + (j[18]?.y ?? j[16].y)) * 0.5,
@@ -867,23 +867,23 @@
         ];
         return [[j[16].x, j[16].y, j[16].z], tip];
       }},
-      { name: "left_thigh", group: "leg", radius: 0.062, getEndpoints: (j) => [
+      { name: "left_thigh", group: "leg", radius: 0.062, maxLenFactor: 1.35, getEndpoints: (j) => [
         [j[23].x, j[23].y, j[23].z], [j[25].x, j[25].y, j[25].z]
       ]},
-      { name: "left_shin", group: "leg", radius: 0.048, getEndpoints: (j) => [
+      { name: "left_shin", group: "leg", radius: 0.048, maxLenFactor: 1.35, getEndpoints: (j) => [
         [j[25].x, j[25].y, j[25].z], [j[27].x, j[27].y, j[27].z]
       ]},
-      { name: "left_foot", group: "leg", radius: 0.038, getEndpoints: (j) => [
+      { name: "left_foot", group: "leg", radius: 0.038, maxLenFactor: 1.4, getEndpoints: (j) => [
         [j[29]?.x ?? j[27].x, j[29]?.y ?? j[27].y, j[29]?.z ?? j[27].z],
         [j[31]?.x ?? j[27].x, j[31]?.y ?? j[27].y, j[31]?.z ?? j[27].z + 0.14]
       ]},
-      { name: "right_thigh", group: "leg", radius: 0.062, getEndpoints: (j) => [
+      { name: "right_thigh", group: "leg", radius: 0.062, maxLenFactor: 1.35, getEndpoints: (j) => [
         [j[24].x, j[24].y, j[24].z], [j[26].x, j[26].y, j[26].z]
       ]},
-      { name: "right_shin", group: "leg", radius: 0.048, getEndpoints: (j) => [
+      { name: "right_shin", group: "leg", radius: 0.048, maxLenFactor: 1.35, getEndpoints: (j) => [
         [j[26].x, j[26].y, j[26].z], [j[28].x, j[28].y, j[28].z]
       ]},
-      { name: "right_foot", group: "leg", radius: 0.038, getEndpoints: (j) => [
+      { name: "right_foot", group: "leg", radius: 0.038, maxLenFactor: 1.4, getEndpoints: (j) => [
         [j[30]?.x ?? j[28].x, j[30]?.y ?? j[28].y, j[30]?.z ?? j[28].z],
         [j[32]?.x ?? j[28].x, j[32]?.y ?? j[28].y, j[32]?.z ?? j[28].z + 0.14]
       ]}
@@ -1017,25 +1017,43 @@
         const lmW = hasWorld ? worldLandmarks[i] : null;
         const vis = lm2.visibility ?? lmW?.visibility ?? 1;
         const isExt = EXTREMITIES.has(i);
+        const outOfView = (lm2.x < -0.05 || lm2.x > 1.05 || lm2.y < -0.05 || lm2.y > 1.05);
+        const isUnreliable = vis < 0.45 || outOfView;
+        const prev = prevJoints?.[i];
 
         let x, y, z;
-        if (lmW && useWorldDepth && vis >= 0.25) {
+        if (isUnreliable && prev) {
+          // 画面外や低信頼度のランドマークは直前の安定位置を維持して引き伸ばしを防ぐ
+          x = smoothScalar(prev.x, prev.x, 0.96, 0.002, 0.03);
+          y = smoothScalar(prev.y, prev.y, 0.96, 0.002, 0.03);
+          z = smoothScalar(prev.z, prev.z, 0.96, 0.002, 0.03);
+          result[i] = {
+            x: Number(x.toFixed(4)),
+            y: Number(y.toFixed(4)),
+            z: Number(z.toFixed(4)),
+            visibility: Number(vis.toFixed(3))
+          };
+          continue;
+        }
+
+        if (lmW && useWorldDepth && vis >= 0.45 && !outOfView) {
           const depthMult = isExt ? 0.45 : 0.75;
           x = (lmW.x + hipCenter2D.x * 0.75) * scale;
           y = (-lmW.y + 1.05 + hipCenter2D.y * 0.65) * scale;
           z = -lmW.z * scale * depthMult;
         } else {
-          x = ((lm2.x - 0.5) * 2.0) * scale;
-          y = (-(lm2.y - 0.5) * 2.0 + 0.6) * scale;
+          const clampedX = Math.max(-0.1, Math.min(1.1, lm2.x));
+          const clampedY = Math.max(-0.1, Math.min(1.1, lm2.y));
+          x = ((clampedX - 0.5) * 2.0) * scale;
+          y = (-(clampedY - 0.5) * 2.0 + 0.6) * scale;
           z = (-(lm2.z || 0)) * scale * (isExt ? 0.35 : 0.6);
         }
 
-        const prev = prevJoints?.[i];
         if (prev && smoothing > 0) {
           const adjSmooth = isExt
             ? Math.min(0.95, smoothing + 0.14)
-            : (vis < 0.35 ? Math.min(0.95, smoothing + 0.18) : smoothing);
-          const maxStep = isExt ? 0.16 : Infinity;
+            : (vis < 0.5 ? Math.min(0.95, smoothing + 0.18) : smoothing);
+          const maxStep = isExt ? 0.12 : 0.22;
           x = smoothScalar(prev.x, x, adjSmooth, 0.003, maxStep);
           y = smoothScalar(prev.y, y, adjSmooth, 0.003, maxStep);
           z = smoothScalar(prev.z, z, adjSmooth, 0.004, maxStep);
@@ -1556,7 +1574,8 @@
         segGroup.userData = {
           segName: def.name,
           lengthMult: mult,
-          restLen: segRestMeta[def.name].len
+          restLen: segRestMeta[def.name].len,
+          maxLenFactor: def.maxLenFactor ?? 1.4
         };
 
         partGroups[def.name] = segGroup;
@@ -1602,11 +1621,15 @@
         const pA = new THREE.Vector3(...epA);
         const pB = new THREE.Vector3(...epB);
         const delta = pB.clone().sub(pA);
-        const dist = delta.length();
-        if (dist < 1e-4) continue;
+        const rawDist = delta.length();
+        if (rawDist < 1e-4) continue;
 
         const dir = delta.clone().normalize();
         const mult = group.userData.lengthMult ?? 1.0;
+        const restLen = group.userData.restLen ?? 0.25;
+        const maxLenFactor = group.userData.maxLenFactor ?? 1.4;
+        const maxAllowedLen = Math.max(0.06, restLen * scale * maxLenFactor);
+        const clampedDist = Math.min(rawDist, maxAllowedLen);
 
         group.position.copy(pA);
 
@@ -1628,7 +1651,7 @@
           group.quaternion.setFromUnitVectors(upAxis, dir);
         }
 
-        group.scale.set(1, dist * mult, 1);
+        group.scale.set(1, clampedDist * mult, 1);
         group.updateMatrixWorld(true);
       }
 
@@ -1648,10 +1671,13 @@
           const pts3D = [];
           for (let k = 0; k < 21; k++) {
             const pt = hand.landmarks[k];
+            const dx = Math.max(-0.35, Math.min(0.35, pt.x - baseWrist.x));
+            const dy = Math.max(-0.35, Math.min(0.35, pt.y - baseWrist.y));
+            const dz = Math.max(-0.25, Math.min(0.25, (pt.z ?? 0) - (baseWrist.z ?? 0)));
             const v = new THREE.Vector3(
-              wristJoint.x + (pt.x - baseWrist.x) * handScale,
-              wristJoint.y - (pt.y - baseWrist.y) * handScale,
-              wristJoint.z - ((pt.z ?? 0) - (baseWrist.z ?? 0)) * handScale
+              wristJoint.x + dx * handScale,
+              wristJoint.y - dy * handScale,
+              wristJoint.z - dz * handScale
             );
             pts3D.push(v);
             const jm = fingerMeshes[side].joints[k];
@@ -1664,7 +1690,7 @@
             const pA = pts3D[bm.userData.a];
             const pB = pts3D[bm.userData.b];
             const delta = pB.clone().sub(pA);
-            const dist = delta.length();
+            const dist = Math.min(delta.length(), 0.14 * scale);
             if (dist < 1e-4) continue;
             bm.position.copy(pA);
             bm.quaternion.setFromUnitVectors(upAxis, delta.normalize());
