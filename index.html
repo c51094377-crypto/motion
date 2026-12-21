@@ -55,7 +55,6 @@
       overflow: hidden;
     }
 
-    /* フルスクリーンカメラステージ */
     .fullscreen-camera {
       position: absolute;
       inset: 0;
@@ -98,7 +97,6 @@
     .placeholder-title { margin: 0 0 6px; font-size: 15px; font-weight: 700; }
     .placeholder-sub { margin: 0; max-width: 360px; font-size: 12px; line-height: 1.5; color: var(--text-muted); }
 
-    /* 上部フローティングバー */
     .floating-top {
       position: fixed;
       top: 8px;
@@ -167,7 +165,6 @@
       white-space: nowrap;
     }
 
-    /* 右上3Dモデル／棒人間フローティングウィンドウ */
     .pip-3d-window {
       position: fixed;
       top: 56px;
@@ -252,7 +249,6 @@
       flex-wrap: wrap;
     }
 
-    /* 左下カメラ状態＆表示切替チップ */
     .floating-cam-hud {
       position: fixed;
       left: 10px;
@@ -269,7 +265,6 @@
       padding: 5px 9px;
     }
 
-    /* 右下インスペクタードロワー */
     .floating-inspector {
       position: fixed;
       right: 10px;
@@ -454,7 +449,6 @@
       color: #86efac;
     }
 
-    /* 下部トランスポート＆タイムライン */
     .floating-bottom {
       position: fixed;
       left: 8px;
@@ -574,7 +568,6 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- フルスクリーンカメラ -->
     <section class="fullscreen-camera">
       <video id="webcam-video" class="webcam-video" playsinline muted></video>
       <canvas id="overlay-canvas" class="overlay-canvas"></canvas>
@@ -584,7 +577,6 @@
       </div>
     </section>
 
-    <!-- 上部コントロールバー -->
     <header class="floating-top">
       <div class="brand-group">
         <span class="brand-badge">STICKMAN</span>
@@ -614,7 +606,6 @@
       </div>
     </header>
 
-    <!-- 右上3Dモデル／棒人間ウィンドウ -->
     <section id="pip-3d-window" class="pip-3d-window">
       <div id="pip-drag-handle" class="pip-header">
         <span class="pip-title">3D STICKMAN &amp; MODEL</span>
@@ -638,7 +629,6 @@
       </div>
     </section>
 
-    <!-- 左下カメラHUD -->
     <div class="floating-cam-hud">
       <span id="tracking-state" class="badge-neutral">トラッキング: 未検出</span>
       <span id="gaze-badge" class="badge-neutral">顔付近: OFF</span>
@@ -652,7 +642,6 @@
       </label>
     </div>
 
-    <!-- 右下インスペクター（折りたたみ可能） -->
     <aside id="floating-inspector" class="floating-inspector collapsed">
       <div class="inspector-toggle-bar">
         <span>リグ調整 / 保存・座標</span>
@@ -695,8 +684,8 @@
             </div>
             <div class="slider-row"><span>長さ倍率</span><span id="bone-length-val">1.00x</span></div>
             <input id="bone-length-slider" type="range" min="0.5" max="1.6" step="0.02" value="1.0" disabled />
-            <div class="slider-row"><span>ウェイト平滑度</span><span id="weight-smooth-val">1.50</span></div>
-            <input id="weight-smooth-slider" type="range" min="0.5" max="3.5" step="0.1" value="1.5" disabled />
+            <div class="slider-row"><span>ウェイト平滑度</span><span id="weight-smooth-val">1.00</span></div>
+            <input id="weight-smooth-slider" type="range" min="0.4" max="2.5" step="0.1" value="1.0" disabled />
             <div class="btn-row">
               <button id="btn-flip-lr" class="btn btn-xs btn-secondary" type="button" disabled>左右反転</button>
               <button id="btn-reapply-weights" class="btn btn-xs btn-secondary" type="button" disabled>ウェイト再計算</button>
@@ -753,7 +742,6 @@
       </div>
     </aside>
 
-    <!-- 下部トランスポート＆タイムライン -->
     <footer class="floating-bottom">
       <div class="transport-row">
         <div class="transport-buttons">
@@ -1310,7 +1298,6 @@
           ctx.strokeStyle = GROUP_HEX[group] || "#38bdf8";
           ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
         }
-        // 背骨1本（肩中点〜腰中点）＋首から棒人間の頭へ
         const lSho = toCanvas(landmarks2D[11]);
         const rSho = toCanvas(landmarks2D[12]);
         const lHip = toCanvas(landmarks2D[23]);
@@ -1322,17 +1309,15 @@
         ctx.lineWidth = 3;
         ctx.beginPath(); ctx.moveTo(midSho.x, midSho.y); ctx.lineTo(midHip.x, midHip.y); ctx.stroke();
 
-        // 棒人間の頭（鼻・耳・肩中点から頭中心と半径を算出）
         const nose = landmarks2D[0] ? toCanvas(landmarks2D[0]) : null;
         const lEar = landmarks2D[7] ? toCanvas(landmarks2D[7]) : null;
         const rEar = landmarks2D[8] ? toCanvas(landmarks2D[8]) : null;
         if (nose) {
-          const earSpan = (lEar && rEar) ? Math.hypot(lEar.x - rEar.x, lEar.y - rEar.y) : Math.hypot(lSho.x - rSho.x, lSho.y - rSho.y) * 0.45;
+          const earSpan = (lEar && rEar)
+            ? Math.hypot(lEar.x - rEar.x, lEar.y - rEar.y)
+            : Math.hypot(lSho.x - rSho.x, lSho.y - rSho.y) * 0.45;
           const headRadius = Math.max(12, Math.min(48, earSpan * 0.55));
-          const headCenter = {
-            x: nose.x,
-            y: nose.y - headRadius * 0.15
-          };
+          const headCenter = { x: nose.x, y: nose.y - headRadius * 0.15 };
           ctx.strokeStyle = "#facc15";
           ctx.lineWidth = 2;
           ctx.beginPath(); ctx.moveTo(midSho.x, midSho.y); ctx.lineTo(headCenter.x, headCenter.y); ctx.stroke();
@@ -1355,7 +1340,6 @@
         }
       }
 
-      // 顔付近（瞼＆目線）は ON 時のみ描画
       const eyeGaze = showFaceGaze ? frameData?.eyeGaze : null;
       if (eyeGaze) {
         const drawEye = (eye) => {
@@ -1411,12 +1395,49 @@
       }
     }
 
+    /**
+     * 読み込んだモデルを標準スケール（高さ約1.70m・足元 y=0・X中央=0）へ正規化したクローンを作成
+     */
+    function normalizeModelToStandardRigSpace(rawObject) {
+      const wrapper = new THREE.Group();
+      wrapper.name = "NormalizedRigRoot";
+
+      const inner = rawObject.clone(true);
+      inner.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(inner);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+
+      const maxSpan = Math.max(size.y, size.x, size.z, 0.01);
+      const targetHeight = 1.70;
+      const normScale = size.y > maxSpan * 0.45 ? (targetHeight / size.y) : (targetHeight / maxSpan);
+
+      inner.scale.multiplyScalar(normScale);
+      inner.updateMatrixWorld(true);
+      const scaledBox = new THREE.Box3().setFromObject(inner);
+      const scaledCenter = scaledBox.getCenter(new THREE.Vector3());
+
+      inner.position.set(
+        -scaledCenter.x,
+        -scaledBox.min.y,
+        -scaledCenter.z
+      );
+      inner.updateMatrixWorld(true);
+
+      wrapper.add(inner);
+      wrapper.updateMatrixWorld(true);
+      return wrapper;
+    }
+
+    /**
+     * メッシュ頂点分布から安定した関節位置を推定
+     */
     function analyzeMeshAndEstimateJoints(rootObject) {
       rootObject.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(rootObject);
       const minY = box.min.y;
       const maxY = box.max.y;
-      const height = Math.max(0.001, maxY - minY);
+      const height = Math.max(0.01, maxY - minY);
       const center = box.getCenter(new THREE.Vector3());
 
       const points = [];
@@ -1436,64 +1457,76 @@
       });
 
       const relY = (ratio) => minY + height * ratio;
-      const sliceWidthX = (yLow, yHigh, fallbackHalfW) => {
+      const sliceXBounds = (yLow, yHigh, fallbackHalfW) => {
         const slice = points.filter((p) => p.y >= yLow && p.y <= yHigh);
-        if (slice.length < 6) return fallbackHalfW;
-        let minX = Infinity, maxX = -Infinity;
-        for (const p of slice) {
-          if (p.x < minX) minX = p.x;
-          if (p.x > maxX) maxX = p.x;
+        if (slice.length < 8) {
+          return { minX: center.x - fallbackHalfW, maxX: center.x + fallbackHalfW, halfW: fallbackHalfW };
         }
-        return Math.max(fallbackHalfW * 0.4, (maxX - minX) * 0.5);
+        let sMinX = Infinity, sMaxX = -Infinity;
+        for (const p of slice) {
+          if (p.x < sMinX) sMinX = p.x;
+          if (p.x > sMaxX) sMaxX = p.x;
+        }
+        const halfW = Math.max(fallbackHalfW * 0.45, Math.min(height * 0.45, (sMaxX - sMinX) * 0.5));
+        return { minX: center.x - halfW, maxX: center.x + halfW, halfW };
       };
 
-      const shoulderHalfW = sliceWidthX(relY(0.70), relY(0.82), height * 0.14);
-      const hipHalfW = sliceWidthX(relY(0.46), relY(0.56), height * 0.085);
+      const upperSlice = sliceXBounds(relY(0.68), relY(0.84), height * 0.16);
+      const hipSlice = sliceXBounds(relY(0.45), relY(0.57), height * 0.09);
+
+      const shoulderHalfW = upperSlice.halfW;
+      const hipHalfW = hipSlice.halfW;
 
       const joints = {
         hips: [center.x, relY(0.52), center.z],
-        chest: [center.x, relY(0.72), center.z],
-        neck: [center.x, relY(0.83), center.z],
-        head: [center.x, relY(0.90), center.z + height * 0.015],
+        chest: [center.x, relY(0.73), center.z],
+        neck: [center.x, relY(0.84), center.z],
+        head: [center.x, relY(0.91), center.z],
 
-        left_shoulder: [center.x + shoulderHalfW * 0.88, relY(0.76), center.z],
-        left_elbow: [center.x + shoulderHalfW * 1.35, relY(0.62), center.z - height * 0.02],
-        left_wrist: [center.x + shoulderHalfW * 1.65, relY(0.48), center.z + height * 0.02],
+        left_shoulder: [center.x + shoulderHalfW * 0.85, relY(0.77), center.z],
+        left_elbow: [center.x + shoulderHalfW * 1.35, relY(0.62), center.z],
+        left_wrist: [center.x + shoulderHalfW * 1.72, relY(0.48), center.z],
 
-        right_shoulder: [center.x - shoulderHalfW * 0.88, relY(0.76), center.z],
-        right_elbow: [center.x - shoulderHalfW * 1.35, relY(0.62), center.z - height * 0.02],
-        right_wrist: [center.x - shoulderHalfW * 1.65, relY(0.48), center.z + height * 0.02],
+        right_shoulder: [center.x - shoulderHalfW * 0.85, relY(0.77), center.z],
+        right_elbow: [center.x - shoulderHalfW * 1.35, relY(0.62), center.z],
+        right_wrist: [center.x - shoulderHalfW * 1.72, relY(0.48), center.z],
 
         left_hip: [center.x + hipHalfW * 0.85, relY(0.51), center.z],
-        left_knee: [center.x + hipHalfW * 0.90, relY(0.28), center.z + height * 0.01],
-        left_ankle: [center.x + hipHalfW * 0.92, relY(0.06), center.z],
+        left_knee: [center.x + hipHalfW * 0.88, relY(0.28), center.z],
+        left_ankle: [center.x + hipHalfW * 0.90, relY(0.06), center.z],
 
         right_hip: [center.x - hipHalfW * 0.85, relY(0.51), center.z],
-        right_knee: [center.x - hipHalfW * 0.90, relY(0.28), center.z + height * 0.01],
-        right_ankle: [center.x - hipHalfW * 0.92, relY(0.06), center.z]
+        right_knee: [center.x - hipHalfW * 0.88, relY(0.28), center.z],
+        right_ankle: [center.x - hipHalfW * 0.90, relY(0.06), center.z]
       };
 
       return { joints, meshCount, height, center };
     }
 
+    /**
+     * 階層ボーン構築：各ボーンのローカル位置とレスト方向を正確に保持
+     */
     function buildBoneHierarchy(jointCoords, lengthMultipliers = {}) {
       const boneMap = {};
+      const restWorldMap = {};
+
       for (const def of RIG_BONE_DEFS) {
         const bone = new THREE.Bone();
         bone.name = def.name;
         boneMap[def.name] = bone;
+        restWorldMap[def.name] = new THREE.Vector3(...jointCoords[def.name]);
       }
 
       for (const def of RIG_BONE_DEFS) {
         const bone = boneMap[def.name];
-        const worldPos = new THREE.Vector3(...jointCoords[def.name]);
-        bone.userData.restWorldPos = worldPos.clone();
-        bone.userData.lengthMult = lengthMultipliers[def.name] ?? 1.0;
+        const worldPos = restWorldMap[def.name].clone();
+        const mult = lengthMultipliers[def.name] ?? 1.0;
+        bone.userData.lengthMult = mult;
 
         if (def.parent && boneMap[def.parent]) {
           const parentBone = boneMap[def.parent];
-          const parentWorld = parentBone.userData.restWorldPos.clone();
-          const delta = worldPos.clone().sub(parentWorld).multiplyScalar(bone.userData.lengthMult);
+          const parentWorld = restWorldMap[def.parent].clone();
+          const delta = worldPos.clone().sub(parentWorld).multiplyScalar(mult);
           bone.position.copy(delta);
           parentBone.add(bone);
         } else {
@@ -1503,17 +1536,42 @@
 
       const rootBone = boneMap.hips;
       rootBone.updateMatrixWorld(true);
+
+      // 各ボーンのレスト時ワールド座標と子方向を記録
+      for (const def of RIG_BONE_DEFS) {
+        const bone = boneMap[def.name];
+        const wp = new THREE.Vector3();
+        bone.getWorldPosition(wp);
+        bone.userData.restWorldPos = wp;
+
+        const childDef = RIG_BONE_DEFS.find((d) => d.parent === def.name);
+        if (childDef && boneMap[childDef.name]) {
+          const cwp = new THREE.Vector3();
+          boneMap[childDef.name].getWorldPosition(cwp);
+          const dir = cwp.sub(wp);
+          bone.userData.restDirWorld = dir.lengthSq() > 1e-6 ? dir.normalize() : new THREE.Vector3(0, 1, 0);
+        } else {
+          bone.userData.restDirWorld = new THREE.Vector3(0, 1, 0);
+        }
+      }
+
       const bones = RIG_BONE_DEFS.map((d) => boneMap[d.name]);
       return { rootBone, bones, boneMap };
     }
 
-    function buildSkinnedMeshesFromObject(rootObject, bones, smoothness = 1.5) {
+    /**
+     * 左右・上下の部位整合性を考慮したスキニングウェイト生成
+     */
+    function buildSkinnedMeshesFromObject(rootObject, bones, smoothness = 1.0) {
       const skinnedMeshes = [];
+      rootObject.updateMatrixWorld(true);
+
       const boneWorldPositions = bones.map((b) => {
         const p = new THREE.Vector3();
         b.getWorldPosition(p);
         return p;
       });
+      const hipsPos = boneWorldPositions[0] || new THREE.Vector3(0, 0.88, 0);
 
       const segments = [];
       for (const def of RIG_BONE_DEFS) {
@@ -1525,14 +1583,16 @@
         }
       }
 
-      function pointToSegmentDistSq(pt, a, b) {
+      function pointToSegmentDist(pt, a, b) {
         const ab = b.clone().sub(a);
         const lenSq = ab.lengthSq();
-        if (lenSq < 1e-8) return pt.distanceToSquared(a);
+        if (lenSq < 1e-8) return pt.distanceTo(a);
         const t = Math.max(0, Math.min(1, pt.clone().sub(a).dot(ab) / lenSq));
         const proj = a.clone().addScaledVector(ab, t);
-        return pt.distanceToSquared(proj);
+        return pt.distanceTo(proj);
       }
+
+      const sigma = Math.max(0.06, smoothness * 0.14);
 
       rootObject.traverse((child) => {
         if (!child.isMesh || !child.geometry) return;
@@ -1550,23 +1610,48 @@
         for (let i = 0; i < count; i++) {
           vWorld.fromBufferAttribute(posAttr, i).applyMatrix4(child.matrixWorld);
 
-          const scores = bones.map((_, bIdx) => {
-            let minD2 = vWorld.distanceToSquared(boneWorldPositions[bIdx]);
+          const scores = bones.map((bone, bIdx) => {
+            let minD = vWorld.distanceTo(boneWorldPositions[bIdx]);
             for (const seg of segments) {
               if (seg.aIdx === bIdx || seg.bIdx === bIdx) {
-                const d2 = pointToSegmentDistSq(vWorld, boneWorldPositions[seg.aIdx], boneWorldPositions[seg.bIdx]);
-                if (d2 < minD2) minD2 = d2;
+                const d = pointToSegmentDist(vWorld, boneWorldPositions[seg.aIdx], boneWorldPositions[seg.bIdx]);
+                if (d < minD) minD = d;
               }
             }
-            const dist = Math.sqrt(minD2);
-            const sigma = Math.max(0.08, smoothness * 0.22);
-            return Math.exp(-(dist * dist) / (2 * sigma * sigma)) + 1e-4;
+
+            // 左右ペナルティ（反対側の腕・脚へウェイトが漏れにくくする）
+            let sidePenalty = 1.0;
+            const bName = bone.name;
+            const dxFromCenter = vWorld.x - hipsPos.x;
+            if (bName.startsWith("left_") && dxFromCenter < -0.05) {
+              sidePenalty = 0.05;
+            } else if (bName.startsWith("right_") && dxFromCenter > 0.05) {
+              sidePenalty = 0.05;
+            }
+
+            // 上半身・下半身のペナルティ
+            const isLegBone = bName.includes("hip") || bName.includes("knee") || bName.includes("ankle");
+            const isUpperBone = bName.includes("shoulder") || bName.includes("elbow") || bName.includes("wrist") || bName === "neck" || bName === "head";
+            if (isLegBone && vWorld.y > hipsPos.y + 0.14) {
+              sidePenalty *= 0.08;
+            }
+            if (isUpperBone && vWorld.y < hipsPos.y - 0.14) {
+              sidePenalty *= 0.08;
+            }
+
+            const baseW = Math.exp(-(minD * minD) / (2 * sigma * sigma));
+            return baseW * sidePenalty;
           });
 
           const ranked = scores
             .map((w, idx) => ({ idx, w }))
+            .filter((item) => item.w > 1e-6)
             .sort((a, b) => b.w - a.w)
             .slice(0, 4);
+
+          if (!ranked.length) {
+            ranked.push({ idx: 0, w: 1.0 });
+          }
 
           const sumW = ranked.reduce((acc, item) => acc + item.w, 0) || 1;
           for (let k = 0; k < 4; k++) {
@@ -1654,9 +1739,12 @@
       return group;
     }
 
+    /**
+     * 親ワールド回転を考慮した安全なボーン姿勢適用（ねじれ・崩壊防止）
+     */
     function applyMotionToRigBones(joints3D, rigState) {
       if (!THREE || !joints3D || joints3D.length < 33 || !rigState || !rigState.boneMap) return;
-      const { boneMap, rootBone, restJoints } = rigState;
+      const { boneMap, rootBone } = rigState;
       const v = (idx) => new THREE.Vector3(joints3D[idx].x, joints3D[idx].y, joints3D[idx].z);
 
       const lHip = v(23), rHip = v(24);
@@ -1665,39 +1753,49 @@
       const shoCenter = lSho.clone().add(rSho).multiplyScalar(0.5);
       const nose = v(0);
 
-      const restHip = new THREE.Vector3(...restJoints.hips);
-      const moveDelta = hipCenter.clone().sub(restHip);
-      rootBone.position.set(
-        rootBone.userData.restWorldPos.x + moveDelta.x * 0.65,
-        Math.max(0.2, rootBone.userData.restWorldPos.y + moveDelta.y * 0.65),
-        rootBone.userData.restWorldPos.z + moveDelta.z * 0.65
-      );
+      // 腰（rootBone）の平行移動を制限付きで適用
+      const basePos = rootBone.userData.restWorldPos;
+      const dx = Math.max(-0.8, Math.min(0.8, (hipCenter.x) * 0.45));
+      const dy = Math.max(-0.4, Math.min(0.5, (hipCenter.y - 0.88) * 0.45));
+      const dz = Math.max(-0.8, Math.min(0.8, (hipCenter.z) * 0.45));
+      rootBone.position.set(basePos.x + dx, Math.max(0.35, basePos.y + dy), basePos.z + dz);
+      rootBone.quaternion.identity();
+      rootBone.updateMatrixWorld(true);
 
-      const aimBone = (boneName, dirVec, restDirVec) => {
+      const aimBoneWorld = (boneName, targetDirVec) => {
         const bone = boneMap[boneName];
-        if (!bone || dirVec.lengthSq() < 1e-6) return;
-        const targetDir = dirVec.clone().normalize();
-        const q = new THREE.Quaternion().setFromUnitVectors(restDirVec.clone().normalize(), targetDir);
-        bone.quaternion.slerp(q, 0.35);
+        if (!bone || !bone.parent || targetDirVec.lengthSq() < 1e-6) return;
+        const restDir = bone.userData.restDirWorld || new THREE.Vector3(0, 1, 0);
+        const desiredWorldDir = targetDirVec.clone().normalize();
+
+        // レスト姿勢から目標ワールド方向への回転
+        const deltaWorldQ = new THREE.Quaternion().setFromUnitVectors(restDir, desiredWorldDir);
+
+        // 親ボーンの現在のワールド回転を打ち消してローカル回転に変換
+        const parentWorldQ = new THREE.Quaternion();
+        bone.parent.getWorldQuaternion(parentWorldQ);
+        const invParentQ = parentWorldQ.clone().invert();
+
+        const targetLocalQ = invParentQ.multiply(deltaWorldQ).normalize();
+        bone.quaternion.slerp(targetLocalQ, 0.35);
+        bone.updateMatrixWorld(true);
       };
 
-      aimBone("chest", shoCenter.clone().sub(hipCenter), new THREE.Vector3(0, 1, 0));
-      aimBone("neck", nose.clone().sub(shoCenter), new THREE.Vector3(0, 1, 0));
-      aimBone("head", nose.clone().sub(shoCenter), new THREE.Vector3(0, 1, 0));
+      aimBoneWorld("chest", shoCenter.clone().sub(hipCenter));
+      aimBoneWorld("neck", nose.clone().sub(shoCenter));
+      aimBoneWorld("head", nose.clone().sub(shoCenter));
 
-      aimBone("left_shoulder", v(13).sub(lSho), new THREE.Vector3(1, -0.3, 0));
-      aimBone("left_elbow", v(15).sub(v(13)), new THREE.Vector3(1, -0.5, 0));
+      aimBoneWorld("left_shoulder", v(13).sub(lSho));
+      aimBoneWorld("left_elbow", v(15).sub(v(13)));
 
-      aimBone("right_shoulder", v(14).sub(rSho), new THREE.Vector3(-1, -0.3, 0));
-      aimBone("right_elbow", v(16).sub(v(14)), new THREE.Vector3(-1, -0.5, 0));
+      aimBoneWorld("right_shoulder", v(14).sub(rSho));
+      aimBoneWorld("right_elbow", v(16).sub(v(14)));
 
-      aimBone("left_hip", v(25).sub(lHip), new THREE.Vector3(0, -1, 0));
-      aimBone("left_knee", v(27).sub(v(25)), new THREE.Vector3(0, -1, 0));
+      aimBoneWorld("left_hip", v(25).sub(lHip));
+      aimBoneWorld("left_knee", v(27).sub(v(25)));
 
-      aimBone("right_hip", v(26).sub(rHip), new THREE.Vector3(0, -1, 0));
-      aimBone("right_knee", v(28).sub(v(26)), new THREE.Vector3(0, -1, 0));
-
-      rootBone.updateMatrixWorld(true);
+      aimBoneWorld("right_hip", v(26).sub(rHip));
+      aimBoneWorld("right_knee", v(28).sub(v(26)));
     }
 
     class SkeletonViewport {
@@ -1756,12 +1854,8 @@
             this.jointMeshes.push(mesh);
           }
 
-          // 棒人間の頭（ワイヤー/リング頭＋首から頭への線）
           const headRingGeo = new THREE.TorusGeometry(0.09, 0.006, 8, 24);
-          this.headMesh = new THREE.Mesh(
-            headRingGeo,
-            new THREE.MeshBasicMaterial({ color: 0xfacc15 })
-          );
+          this.headMesh = new THREE.Mesh(headRingGeo, new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
           this.headMesh.visible = false;
           this.skeletonGroup.add(this.headMesh);
 
@@ -1886,7 +1980,7 @@
         for (const b of bones) {
           const isSelected = b.name === selectedBoneName;
           const isExt = b.name.endsWith("_wrist") || b.name.endsWith("_ankle");
-          const radius = isSelected ? 0.024 : (isExt ? 0.01 : 0.016);
+          const radius = isSelected ? 0.022 : (isExt ? 0.01 : 0.015);
           const sphere = new THREE.Mesh(
             new THREE.SphereGeometry(radius, 10, 8),
             new THREE.MeshBasicMaterial({
@@ -1952,7 +2046,7 @@
         const center = box.getCenter(new THREE.Vector3());
         const maxDim = Math.max(size.x, size.y, size.z, 0.5);
         this.controls.target.copy(center);
-        this.camera.position.set(center.x, center.y + size.y * 0.15, center.z + maxDim * 2.4);
+        this.camera.position.set(center.x, center.y + size.y * 0.1, center.z + maxDim * 2.3);
         this.controls.update();
       }
 
@@ -2007,7 +2101,6 @@
           attr.needsUpdate = true;
           this.spineLine.visible = true;
 
-          // 棒人間の頭（肩中点の上方に頭中心と頭リングを配置）
           const nose = joints3D[0];
           const headX = nose ? nose.x : midShoX;
           const headY = nose ? Math.max(midShoY + 0.14, nose.y + 0.04) : midShoY + 0.22;
@@ -2107,7 +2200,7 @@
       estimatedJoints: null,
       rigged: null,
       selectedBoneName: "hips",
-      weightSmoothness: 1.5,
+      weightSmoothness: 1.0,
       applyMotionToRig: true,
       showBones: true,
       wireframe: false
@@ -2319,8 +2412,9 @@
           throw new Error("未対応の形式です（OBJ / FBX / GLB / glTF のみ対応）。");
         }
 
-        attachSourceModel(loadedObj, file.name);
-        showToast(`「${file.name}」を読み込みました。「自動リギング実行」を押してください。`, "success");
+        const normalized = normalizeModelToStandardRigSpace(loadedObj);
+        attachSourceModel(normalized, file.name);
+        showToast(`「${file.name}」を正規化して読み込みました。「自動リギング実行」を押してください。`, "success");
       } catch (err) {
         showToast(`モデル読込エラー: ${err.message}`, "error");
       } finally {
@@ -2509,7 +2603,7 @@
 
     function reapplySkinWeights() {
       if (!state.rigged || !state.sourceObject) return;
-      state.weightSmoothness = parseFloat(els.weightSmoothSlider.value) || 1.5;
+      state.weightSmoothness = parseFloat(els.weightSmoothSlider.value) || 1.0;
       els.weightSmoothVal.textContent = state.weightSmoothness.toFixed(2);
       const skinnedMeshes = buildSkinnedMeshesFromObject(
         state.sourceObject,
@@ -2880,7 +2974,7 @@
           showToast(`3Dモジュール未読込のため単一メッシュを生成できません: ${libsErrorMsg}`, "error");
           return;
         }
-        const sample = createSingleMeshMannequin();
+        const sample = normalizeModelToStandardRigSpace(createSingleMeshMannequin());
         attachSourceModel(sample, "SampleMannequin_SingleMesh.glb(sim)");
         showToast("単一メッシュの人型サンプルを生成しました。「自動リギング実行」を押してください。", "info");
       });
@@ -2906,7 +3000,7 @@
       els.btnResetRig.addEventListener("click", () => {
         if (!state.sourceObject) return;
         const a = analyzeMeshAndEstimateJoints(state.sourceObject);
-        runAutoRig(a.joints, {}, 1.5);
+        runAutoRig(a.joints, {}, 1.0);
         showToast("自動推定の初期リグへ戻しました。", "info");
       });
 
