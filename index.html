@@ -845,23 +845,47 @@
       { name: "left_forearm", group: "arm", radius: 0.038, getEndpoints: (j) => [
         [j[13].x, j[13].y, j[13].z], [j[15].x, j[15].y, j[15].z]
       ]},
+      { name: "left_hand", group: "arm", radius: 0.032, getEndpoints: (j) => {
+        const tip = [
+          ((j[19]?.x ?? j[15].x) + (j[17]?.x ?? j[15].x)) * 0.5,
+          ((j[19]?.y ?? j[15].y) + (j[17]?.y ?? j[15].y)) * 0.5,
+          ((j[19]?.z ?? j[15].z) + (j[17]?.z ?? j[15].z)) * 0.5
+        ];
+        return [[j[15].x, j[15].y, j[15].z], tip];
+      }},
       { name: "right_upper_arm", group: "arm", radius: 0.045, getEndpoints: (j) => [
         [j[12].x, j[12].y, j[12].z], [j[14].x, j[14].y, j[14].z]
       ]},
       { name: "right_forearm", group: "arm", radius: 0.038, getEndpoints: (j) => [
         [j[14].x, j[14].y, j[14].z], [j[16].x, j[16].y, j[16].z]
       ]},
+      { name: "right_hand", group: "arm", radius: 0.032, getEndpoints: (j) => {
+        const tip = [
+          ((j[20]?.x ?? j[16].x) + (j[18]?.x ?? j[16].x)) * 0.5,
+          ((j[20]?.y ?? j[16].y) + (j[18]?.y ?? j[16].y)) * 0.5,
+          ((j[20]?.z ?? j[16].z) + (j[18]?.z ?? j[16].z)) * 0.5
+        ];
+        return [[j[16].x, j[16].y, j[16].z], tip];
+      }},
       { name: "left_thigh", group: "leg", radius: 0.062, getEndpoints: (j) => [
         [j[23].x, j[23].y, j[23].z], [j[25].x, j[25].y, j[25].z]
       ]},
       { name: "left_shin", group: "leg", radius: 0.048, getEndpoints: (j) => [
         [j[25].x, j[25].y, j[25].z], [j[27].x, j[27].y, j[27].z]
       ]},
+      { name: "left_foot", group: "leg", radius: 0.038, getEndpoints: (j) => [
+        [j[29]?.x ?? j[27].x, j[29]?.y ?? j[27].y, j[29]?.z ?? j[27].z],
+        [j[31]?.x ?? j[27].x, j[31]?.y ?? j[27].y, j[31]?.z ?? j[27].z + 0.14]
+      ]},
       { name: "right_thigh", group: "leg", radius: 0.062, getEndpoints: (j) => [
         [j[24].x, j[24].y, j[24].z], [j[26].x, j[26].y, j[26].z]
       ]},
       { name: "right_shin", group: "leg", radius: 0.048, getEndpoints: (j) => [
         [j[26].x, j[26].y, j[26].z], [j[28].x, j[28].y, j[28].z]
+      ]},
+      { name: "right_foot", group: "leg", radius: 0.038, getEndpoints: (j) => [
+        [j[30]?.x ?? j[28].x, j[30]?.y ?? j[28].y, j[30]?.z ?? j[28].z],
+        [j[32]?.x ?? j[28].x, j[32]?.y ?? j[28].y, j[32]?.z ?? j[28].z + 0.14]
       ]}
     ];
 
@@ -1461,12 +1485,20 @@
         14: { x: center.x - height * 0.28, y: minY + height * 0.63, z: center.z },
         15: { x: center.x + height * 0.40, y: minY + height * 0.49, z: center.z },
         16: { x: center.x - height * 0.40, y: minY + height * 0.49, z: center.z },
+        17: { x: center.x + height * 0.44, y: minY + height * 0.45, z: center.z - 0.02 },
+        18: { x: center.x - height * 0.44, y: minY + height * 0.45, z: center.z - 0.02 },
+        19: { x: center.x + height * 0.45, y: minY + height * 0.45, z: center.z + 0.02 },
+        20: { x: center.x - height * 0.45, y: minY + height * 0.45, z: center.z + 0.02 },
         23: { x: center.x + height * 0.08, y: minY + height * 0.52, z: center.z },
         24: { x: center.x - height * 0.08, y: minY + height * 0.52, z: center.z },
         25: { x: center.x + height * 0.085, y: minY + height * 0.28, z: center.z },
         26: { x: center.x - height * 0.085, y: minY + height * 0.28, z: center.z },
         27: { x: center.x + height * 0.09, y: minY + height * 0.05, z: center.z },
-        28: { x: center.x - height * 0.09, y: minY + height * 0.05, z: center.z }
+        28: { x: center.x - height * 0.09, y: minY + height * 0.05, z: center.z },
+        29: { x: center.x + height * 0.09, y: minY + height * 0.02, z: center.z - 0.04 },
+        30: { x: center.x - height * 0.09, y: minY + height * 0.02, z: center.z - 0.04 },
+        31: { x: center.x + height * 0.09, y: minY + height * 0.02, z: center.z + 0.12 },
+        32: { x: center.x - height * 0.09, y: minY + height * 0.02, z: center.z + 0.12 }
       };
 
       const segRestMeta = {};
@@ -1491,10 +1523,36 @@
           const headMesh = new THREE.Mesh(sphereGeo, baseMaterial.clone());
           segGroup.add(headMesh);
 
+          // 顔の向きが分かりやすいように目・鼻マーカーを追加
+          const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 });
+          const lEye = new THREE.Mesh(new THREE.SphereGeometry(r * 0.16, 8, 8), eyeMat);
+          lEye.position.set(r * 0.42, 0.76, r * 1.15);
+          segGroup.add(lEye);
+          const rEye = new THREE.Mesh(new THREE.SphereGeometry(r * 0.16, 8, 8), eyeMat);
+          rEye.position.set(-r * 0.42, 0.76, r * 1.15);
+          segGroup.add(rEye);
+          const noseMarker = new THREE.Mesh(new THREE.ConeGeometry(r * 0.18, r * 0.45, 8).rotateX(Math.PI * 0.5), baseMaterial.clone());
+          noseMarker.position.set(0, 0.68, r * 1.35);
+          segGroup.add(noseMarker);
+
           const neckGeo = new THREE.CylinderGeometry(r * 0.65, r * 0.85, 0.45, 14, 1, false);
           neckGeo.translate(0, 0.22, 0);
           const neckMesh = new THREE.Mesh(neckGeo, baseMaterial.clone());
           segGroup.add(neckMesh);
+        } else if (def.name === "left_hand" || def.name === "right_hand") {
+          const wristBall = new THREE.Mesh(new THREE.SphereGeometry(r * 1.15, 12, 10), baseMaterial.clone());
+          segGroup.add(wristBall);
+          const palmGeo = new THREE.BoxGeometry(r * 2.1, 1.0, r * 0.9);
+          palmGeo.translate(0, 0.5, 0);
+          const palmMesh = new THREE.Mesh(palmGeo, baseMaterial.clone());
+          segGroup.add(palmMesh);
+        } else if (def.name === "left_foot" || def.name === "right_foot") {
+          const ankleBall = new THREE.Mesh(new THREE.SphereGeometry(r * 1.1, 12, 10), baseMaterial.clone());
+          segGroup.add(ankleBall);
+          const footGeo = new THREE.BoxGeometry(r * 1.9, 1.0, r * 1.35);
+          footGeo.translate(0, 0.5, 0);
+          const footMesh = new THREE.Mesh(footGeo, baseMaterial.clone());
+          segGroup.add(footMesh);
         } else {
           // 単位長さ(1.0)の線分(0,0,0)→(0,1,0)に沿って配置されるカプセル/シリンダメッシュ
           const cylGeo = new THREE.CylinderGeometry(r * 0.92, r, 1.0, 16, 1, false);
@@ -1538,9 +1596,29 @@
         const dir = delta.clone().normalize();
         const mult = group.userData.lengthMult ?? 1.0;
 
-        // 線分の始点（pA）に配置し、+Y軸を線分の向き（dir）へ合わせ、長さを線分の長さにスケーリング
+        // 線分の始点（pA）に配置
         group.position.copy(pA);
-        group.quaternion.setFromUnitVectors(upAxis, dir);
+
+        if (def.name === "head_neck" && joints3D[7] && joints3D[8] && joints3D[0]) {
+          // 左右の耳(7,8)と鼻(0)・首方向(dir)から顔の向き（左右振り・上下・傾き）を反映
+          const lEar = new THREE.Vector3(joints3D[7].x, joints3D[7].y, joints3D[7].z);
+          const rEar = new THREE.Vector3(joints3D[8].x, joints3D[8].y, joints3D[8].z);
+          const xAxis = lEar.sub(rEar);
+          if (xAxis.lengthSq() > 1e-6) {
+            xAxis.normalize();
+            const yAxis = dir.clone();
+            const zAxis = new THREE.Vector3().crossVectors(xAxis, yAxis).normalize();
+            const orthoX = new THREE.Vector3().crossVectors(yAxis, zAxis).normalize();
+            const rotMat = new THREE.Matrix4().makeBasis(orthoX, yAxis, zAxis);
+            group.quaternion.setFromRotationMatrix(rotMat);
+          } else {
+            group.quaternion.setFromUnitVectors(upAxis, dir);
+          }
+        } else {
+          // +Y軸を線分の向き（dir）へ合わせる
+          group.quaternion.setFromUnitVectors(upAxis, dir);
+        }
+
         group.scale.set(1, dist * mult, 1);
         group.updateMatrixWorld(true);
       }
@@ -2692,8 +2770,10 @@
         const pairs = [
           ["left_upper_arm", "right_upper_arm"],
           ["left_forearm", "right_forearm"],
+          ["left_hand", "right_hand"],
           ["left_thigh", "right_thigh"],
-          ["left_shin", "right_shin"]
+          ["left_shin", "right_shin"],
+          ["left_foot", "right_foot"]
         ];
         for (const [lKey, rKey] of pairs) {
           const tmp = state.lengthMultipliers[lKey] ?? 1.0;
