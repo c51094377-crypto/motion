@@ -169,8 +169,8 @@
       position: fixed;
       top: 56px;
       right: 10px;
-      width: 310px;
-      height: 290px;
+      width: 460px;
+      height: 420px;
       z-index: 25;
       display: flex;
       flex-direction: column;
@@ -181,10 +181,10 @@
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
       overflow: hidden;
       resize: both;
-      min-width: 220px;
-      min-height: 180px;
-      max-width: 70vw;
-      max-height: 75vh;
+      min-width: 260px;
+      min-height: 220px;
+      max-width: 82vw;
+      max-height: 82vh;
     }
 
     .pip-3d-window.collapsed {
@@ -1439,9 +1439,6 @@
       }
     }
 
-    /**
-     * 検出された線分（セグメント）ごとにメッシュパーツを割り当て、線分に合わせて配置する構築器
-     */
     function buildLineAlignedMeshParts(sourceObject, lengthMultipliers = {}, smoothness = 1.0) {
       const partGroups = {};
       const allParts = [];
@@ -1456,7 +1453,6 @@
         return foundMat || new THREE.MeshStandardMaterial({ color: 0x60a5fa, roughness: 0.42, metalness: 0.12 });
       })();
 
-      // ソースジオメトリから全頂点位置を収集（単一メッシュ・複数メッシュ両対応）
       const sourceVertices = [];
       sourceObject.updateMatrixWorld(true);
       sourceObject.traverse((c) => {
@@ -1476,7 +1472,6 @@
       const height = Math.max(0.1, maxY - minY);
       const center = box.getCenter(new THREE.Vector3());
 
-      // レスト時の各線分（端点A→端点B）を定義
       const restJoints = {
         0: { x: center.x, y: minY + height * 0.90, z: center.z },
         11: { x: center.x + height * 0.14, y: minY + height * 0.78, z: center.z },
@@ -1510,7 +1505,6 @@
         segRestMeta[def.name] = { a, b, len };
       }
 
-      // 各線分（+Y軸を長さ1としたローカル空間：y=0〜1）のメッシュを生成
       for (const def of SEGMENT_DEFS) {
         const mult = lengthMultipliers[def.name] ?? 1.0;
         const r = def.radius * Math.max(0.5, smoothness);
@@ -1523,7 +1517,6 @@
           const headMesh = new THREE.Mesh(sphereGeo, baseMaterial.clone());
           segGroup.add(headMesh);
 
-          // 顔の向きが分かりやすいように目・鼻マーカーを追加
           const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 });
           const lEye = new THREE.Mesh(new THREE.SphereGeometry(r * 0.16, 8, 8), eyeMat);
           lEye.position.set(r * 0.42, 0.76, r * 1.15);
@@ -1554,7 +1547,6 @@
           const footMesh = new THREE.Mesh(footGeo, baseMaterial.clone());
           segGroup.add(footMesh);
         } else {
-          // 単位長さ(1.0)の線分(0,0,0)→(0,1,0)に沿って配置されるカプセル/シリンダメッシュ
           const cylGeo = new THREE.CylinderGeometry(r * 0.92, r, 1.0, 16, 1, false);
           cylGeo.translate(0, 0.5, 0);
           const mesh = new THREE.Mesh(cylGeo, baseMaterial.clone());
@@ -1571,7 +1563,6 @@
         allParts.push(segGroup);
       }
 
-      // 5本指（左右の手それぞれ21関節・20ボーン）の3Dメッシュを追加
       const fingerMeshes = { Left: { joints: [], bones: [] }, Right: { joints: [], bones: [] } };
       const fJointGeo = new THREE.SphereGeometry(0.011 * Math.max(0.6, smoothness), 8, 6);
       const fBoneGeo = new THREE.CylinderGeometry(0.008 * Math.max(0.6, smoothness), 0.009 * Math.max(0.6, smoothness), 1.0, 8, 1, false);
@@ -1598,9 +1589,6 @@
       return { partGroups, allParts, segRestMeta, fingerMeshes };
     }
 
-    /**
-     * 検出された線分（端点A→端点B）に合わせて各メッシュパーツを直接配置・追従させる
-     */
     function alignMeshesToDetectedLines(joints3D, lineMeshState, hands = [], scale = 1.6) {
       if (!THREE || !joints3D || joints3D.length < 33 || !lineMeshState?.partGroups) return;
       const { partGroups, fingerMeshes } = lineMeshState;
@@ -1620,11 +1608,9 @@
         const dir = delta.clone().normalize();
         const mult = group.userData.lengthMult ?? 1.0;
 
-        // 線分の始点（pA）に配置
         group.position.copy(pA);
 
         if (def.name === "head_neck" && joints3D[7] && joints3D[8] && joints3D[0]) {
-          // 左右の耳(7,8)と鼻(0)・首方向(dir)から顔の向き（左右振り・上下・傾き）を反映
           const lEar = new THREE.Vector3(joints3D[7].x, joints3D[7].y, joints3D[7].z);
           const rEar = new THREE.Vector3(joints3D[8].x, joints3D[8].y, joints3D[8].z);
           const xAxis = lEar.sub(rEar);
@@ -1639,7 +1625,6 @@
             group.quaternion.setFromUnitVectors(upAxis, dir);
           }
         } else {
-          // +Y軸を線分の向き（dir）へ合わせる
           group.quaternion.setFromUnitVectors(upAxis, dir);
         }
 
@@ -1647,7 +1632,6 @@
         group.updateMatrixWorld(true);
       }
 
-      // 3D指メッシュの追従
       if (fingerMeshes) {
         for (const side of ["Left", "Right"]) {
           fingerMeshes[side].joints.forEach((m) => (m.visible = false));
@@ -1708,7 +1692,7 @@
           const w = Math.max(1, containerEl.clientWidth);
           const h = Math.max(1, containerEl.clientHeight);
           this.camera = new THREE.PerspectiveCamera(45, w / h, 0.05, 100);
-          this.camera.position.set(0, 1.5, 4.4);
+          this.camera.position.set(0, 1.35, 3.6);
 
           this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
           this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -1824,7 +1808,7 @@
 
       resetCamera() {
         if (!this.enabled) return;
-        this.camera.position.set(0, 1.5, 4.4);
+        this.camera.position.set(0, 1.35, 3.6);
         this.controls.target.set(0, 1.0, 0);
         this.controls.update();
       }
@@ -1913,7 +1897,7 @@
         const center = box.getCenter(new THREE.Vector3());
         const maxDim = Math.max(size.x, size.y, size.z, 0.5);
         this.controls.target.copy(center);
-        this.camera.position.set(center.x, center.y + size.y * 0.1, center.z + maxDim * 2.3);
+        this.camera.position.set(center.x, center.y + size.y * 0.1, center.z + maxDim * 2.1);
         this.controls.update();
       }
 
