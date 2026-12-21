@@ -1571,15 +1571,39 @@
         allParts.push(segGroup);
       }
 
-      return { partGroups, allParts, segRestMeta };
+      // 5本指（左右の手それぞれ21関節・20ボーン）の3Dメッシュを追加
+      const fingerMeshes = { Left: { joints: [], bones: [] }, Right: { joints: [], bones: [] } };
+      const fJointGeo = new THREE.SphereGeometry(0.011 * Math.max(0.6, smoothness), 8, 6);
+      const fBoneGeo = new THREE.CylinderGeometry(0.008 * Math.max(0.6, smoothness), 0.009 * Math.max(0.6, smoothness), 1.0, 8, 1, false);
+      fBoneGeo.translate(0, 0.5, 0);
+      for (const side of ["Left", "Right"]) {
+        const handFingersGroup = new THREE.Group();
+        handFingersGroup.name = `LineMesh_${side}_Fingers`;
+        for (let k = 0; k < 21; k++) {
+          const jm = new THREE.Mesh(fJointGeo, baseMaterial.clone());
+          jm.visible = false;
+          handFingersGroup.add(jm);
+          fingerMeshes[side].joints.push(jm);
+        }
+        for (const [a, b] of HAND_CONNECTIONS) {
+          const bm = new THREE.Mesh(fBoneGeo, baseMaterial.clone());
+          bm.visible = false;
+          bm.userData = { a, b };
+          handFingersGroup.add(bm);
+          fingerMeshes[side].bones.push(bm);
+        }
+        allParts.push(handFingersGroup);
+      }
+
+      return { partGroups, allParts, segRestMeta, fingerMeshes };
     }
 
     /**
      * 検出された線分（端点A→端点B）に合わせて各メッシュパーツを直接配置・追従させる
      */
-    function alignMeshesToDetectedLines(joints3D, lineMeshState) {
+    function alignMeshesToDetectedLines(joints3D, lineMeshState, hands = [], scale = 1.6) {
       if (!THREE || !joints3D || joints3D.length < 33 || !lineMeshState?.partGroups) return;
-      const { partGroups } = lineMeshState;
+      const { partGroups, fingerMeshes } = lineMeshState;
       const upAxis = new THREE.Vector3(0, 1, 0);
 
       for (const def of SEGMENT_DEFS) {
@@ -1621,6 +1645,49 @@
 
         group.scale.set(1, dist * mult, 1);
         group.updateMatrixWorld(true);
+      }
+
+      // 3D指メッシュの追従
+      if (fingerMeshes) {
+        for (const side of ["Left", "Right"]) {
+          fingerMeshes[side].joints.forEach((m) => (m.visible = false));
+          fingerMeshes[side].bones.forEach((m) => (m.visible = false));
+        }
+        const handScale = scale * 0.45;
+        for (let h = 0; h < Math.min(2, hands.length); h++) {
+          const hand = hands[h];
+          if (!hand?.landmarks || hand.landmarks.length < 21) continue;
+          const side = hand.handedness === "Right" ? "Right" : "Left";
+          const wristJoint = side === "Right" ? joints3D[16] : joints3D[15];
+          if (!wristJoint || !fingerMeshes[side]) continue;
+          const baseWrist = hand.landmarks[0];
+          const pts3D = [];
+          for (let k = 0; k < 21; k++) {
+            const pt = hand.landmarks[k];
+            const v = new THREE.Vector3(
+              wristJoint.x + (pt.x - baseWrist.x) * handScale,
+              wristJoint.y - (pt.y - baseWrist.y) * handScale,
+              wristJoint.z - ((pt.z ?? 0) - (baseWrist.z ?? 0)) * handScale
+            );
+            pts3D.push(v);
+            const jm = fingerMeshes[side].joints[k];
+            if (jm) {
+              jm.position.copy(v);
+              jm.visible = true;
+            }
+          }
+          for (const bm of fingerMeshes[side].bones) {
+            const pA = pts3D[bm.userData.a];
+            const pB = pts3D[bm.userData.b];
+            const delta = pB.clone().sub(pA);
+            const dist = delta.length();
+            if (dist < 1e-4) continue;
+            bm.position.copy(pA);
+            bm.quaternion.setFromUnitVectors(upAxis, delta.normalize());
+            bm.scale.set(1, dist, 1);
+            bm.visible = true;
+          }
+        }
       }
     }
 
@@ -2257,7 +2324,7 @@
       state.lineMeshState = built;
 
       if (state.latestJoints3D) {
-        alignMeshesToDetectedLines(state.latestJoints3D, state.lineMeshState);
+        alignMeshesToDetectedLines(state.latestJoints3D, state.lineMeshState, state.latestHands, state.scale);
       }
 
       populateBoneSelector();
@@ -2330,7 +2397,7 @@
       const grp = state.lineMeshState.partGroups[segName];
       if (grp) grp.userData.lengthMult = mult;
       if (state.latestJoints3D) {
-        alignMeshesToDetectedLines(state.latestJoints3D, state.lineMeshState);
+        alignMeshesToDetectedLines(state.latestJoints3D, state.lineMeshState, state.latestHands, state.scale);
       }
     }
 
@@ -2456,7 +2523,7 @@
         state.latestJoints3D = frame.joints3D;
         viewport?.updateMotionScene(frame.joints3D, frame.hands || [], state.scale);
         if (state.lineMeshState && state.applyMotionToRig) {
-          alignMeshesToDetectedLines(frame.joints3D, state.lineMeshState);
+          alignMeshesToDetectedLines(frame.joints3D, state.lineMeshState, frame.hands || [], state.scale);
         }
       }
     }
@@ -2909,7 +2976,7 @@
             });
             state.latestJoints3D = joints3D;
             if (state.lineMeshState && state.applyMotionToRig) {
-              alignMeshesToDetectedLines(joints3D, state.lineMeshState);
+              alignMeshesToDetectedLines(joints3D, state.lineMeshState, hands, state.scale);
             }
           }
 
