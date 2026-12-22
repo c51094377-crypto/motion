@@ -587,6 +587,13 @@
       <div class="model-bar">
         <input id="model-file-input" type="file" accept=".obj,.fbx,.glb,.gltf" hidden />
         <button id="btn-load-model" class="btn btn-secondary" type="button">3Dモデル読込</button>
+        <label class="inline-control">
+          <span>モデル</span>
+          <select id="gender-model-select" class="select-input select-sm">
+            <option value="male" selected>男性</option>
+            <option value="female">女性</option>
+          </select>
+        </label>
         <button id="btn-sample-mannequin" class="btn btn-secondary" type="button">テスト単一メッシュ生成</button>
         <button id="btn-auto-rig" class="btn btn-accent" type="button" disabled>自動リギング実行</button>
       </div>
@@ -691,6 +698,20 @@
               <button id="btn-reapply-weights" class="btn btn-xs btn-secondary" type="button" disabled>ウェイト再計算</button>
               <button id="btn-reset-rig" class="btn btn-xs btn-secondary" type="button" disabled>初期推定へ</button>
             </div>
+          </div>
+
+          <div class="inspector-block">
+            <h3>物理挙動（バネ・慣性・床衝突）</h3>
+            <div class="block-check" style="margin-top:0;">
+              <label class="checkbox-label"><input id="chk-physics" type="checkbox" checked /><span>物理有効</span></label>
+              <label class="checkbox-label"><input id="chk-floor-collide" type="checkbox" checked /><span>床衝突</span></label>
+            </div>
+            <div class="slider-row"><span>バネ硬さ</span><span id="phys-stiffness-val">0.22</span></div>
+            <input id="phys-stiffness-slider" type="range" min="0.04" max="0.6" step="0.02" value="0.22" />
+            <div class="slider-row"><span>減衰 (ダンピング)</span><span id="phys-damping-val">0.78</span></div>
+            <input id="phys-damping-slider" type="range" min="0.4" max="0.96" step="0.02" value="0.78" />
+            <div class="slider-row"><span>重力</span><span id="phys-gravity-val">0.45</span></div>
+            <input id="phys-gravity-slider" type="range" min="0" max="1.5" step="0.05" value="0.45" />
           </div>
 
           <div class="inspector-block">
@@ -826,11 +847,11 @@
     const KEY_JOINT_INDICES = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
     const EXTREMITIES = new Set([15, 16, 27, 28]);
 
-    // 信頼度チェック用：両端が十分見えているか判定する
+    // 関節外れ防止のため、親ボーン名・固定ボーン長（ボーン長維持）・基準方向を定義
     const isJointVisible = (j, idx) => Boolean(j[idx] && (j[idx].visibility ?? 1) >= 0.5 && !j[idx].frozen);
 
     const SEGMENT_DEFS = [
-      { name: "spine", group: "torso", radius: 0.085, maxLenFactor: 1.45,
+      { name: "spine", group: "torso", parent: null, radius: 0.085, maxLenFactor: 1.25,
         isValid: (j) => isJointVisible(j, 11) && isJointVisible(j, 12) && isJointVisible(j, 23) && isJointVisible(j, 24),
         getEndpoints: (j) => {
           const midSho = [(j[11].x + j[12].x) * 0.5, (j[11].y + j[12].y) * 0.5, (j[11].z + j[12].z) * 0.5];
@@ -838,7 +859,7 @@
           return [midHip, midSho];
         }
       },
-      { name: "head_neck", group: "head", radius: 0.075, maxLenFactor: 1.35,
+      { name: "head_neck", group: "head", parent: "spine", attachAtEnd: true, radius: 0.075, maxLenFactor: 1.25,
         isValid: (j) => isJointVisible(j, 11) && isJointVisible(j, 12) && isJointVisible(j, 0),
         getEndpoints: (j) => {
           const midSho = [(j[11].x + j[12].x) * 0.5, (j[11].y + j[12].y) * 0.5, (j[11].z + j[12].z) * 0.5];
@@ -847,69 +868,73 @@
           return [midSho, headBase];
         }
       },
-      { name: "left_upper_arm", group: "arm", radius: 0.045, maxLenFactor: 1.35,
+      { name: "left_upper_arm", group: "arm", parent: "spine", attachAtEnd: true, radius: 0.045, maxLenFactor: 1.2,
         isValid: (j) => isJointVisible(j, 11) && isJointVisible(j, 13),
         getEndpoints: (j) => [[j[11].x, j[11].y, j[11].z], [j[13].x, j[13].y, j[13].z]]
       },
-      { name: "left_forearm", group: "arm", radius: 0.038, maxLenFactor: 1.35,
+      { name: "left_forearm", group: "arm", parent: "left_upper_arm", attachAtEnd: true, radius: 0.038, maxLenFactor: 1.2,
         isValid: (j) => isJointVisible(j, 13) && isJointVisible(j, 15),
         getEndpoints: (j) => [[j[13].x, j[13].y, j[13].z], [j[15].x, j[15].y, j[15].z]]
       },
-      { name: "left_hand", group: "arm", radius: 0.032, maxLenFactor: 1.3,
-        isValid: (j) => isJointVisible(j, 15) && (isJointVisible(j, 19) || isJointVisible(j, 17)),
+      { name: "left_hand", group: "arm", parent: "left_forearm", attachAtEnd: true, radius: 0.032, maxLenFactor: 1.2,
+        isValid: (j) => isJointVisible(j, 15),
         getEndpoints: (j) => {
-          const tip = [
-            ((j[19]?.x ?? j[15].x) + (j[17]?.x ?? j[15].x)) * 0.5,
-            ((j[19]?.y ?? j[15].y) + (j[17]?.y ?? j[15].y)) * 0.5,
-            ((j[19]?.z ?? j[15].z) + (j[17]?.z ?? j[15].z)) * 0.5
-          ];
+          const tip = isJointVisible(j, 19) || isJointVisible(j, 17)
+            ? [
+                ((j[19]?.x ?? j[15].x) + (j[17]?.x ?? j[15].x)) * 0.5,
+                ((j[19]?.y ?? j[15].y) + (j[17]?.y ?? j[15].y)) * 0.5,
+                ((j[19]?.z ?? j[15].z) + (j[17]?.z ?? j[15].z)) * 0.5
+              ]
+            : [j[15].x + 0.05, j[15].y - 0.05, j[15].z];
           return [[j[15].x, j[15].y, j[15].z], tip];
         }
       },
-      { name: "right_upper_arm", group: "arm", radius: 0.045, maxLenFactor: 1.35,
+      { name: "right_upper_arm", group: "arm", parent: "spine", attachAtEnd: true, radius: 0.045, maxLenFactor: 1.2,
         isValid: (j) => isJointVisible(j, 12) && isJointVisible(j, 14),
         getEndpoints: (j) => [[j[12].x, j[12].y, j[12].z], [j[14].x, j[14].y, j[14].z]]
       },
-      { name: "right_forearm", group: "arm", radius: 0.038, maxLenFactor: 1.35,
+      { name: "right_forearm", group: "arm", parent: "right_upper_arm", attachAtEnd: true, radius: 0.038, maxLenFactor: 1.2,
         isValid: (j) => isJointVisible(j, 14) && isJointVisible(j, 16),
         getEndpoints: (j) => [[j[14].x, j[14].y, j[14].z], [j[16].x, j[16].y, j[16].z]]
       },
-      { name: "right_hand", group: "arm", radius: 0.032, maxLenFactor: 1.3,
-        isValid: (j) => isJointVisible(j, 16) && (isJointVisible(j, 20) || isJointVisible(j, 18)),
+      { name: "right_hand", group: "arm", parent: "right_forearm", attachAtEnd: true, radius: 0.032, maxLenFactor: 1.2,
+        isValid: (j) => isJointVisible(j, 16),
         getEndpoints: (j) => {
-          const tip = [
-            ((j[20]?.x ?? j[16].x) + (j[18]?.x ?? j[16].x)) * 0.5,
-            ((j[20]?.y ?? j[16].y) + (j[18]?.y ?? j[16].y)) * 0.5,
-            ((j[20]?.z ?? j[16].z) + (j[18]?.z ?? j[16].z)) * 0.5
-          ];
+          const tip = isJointVisible(j, 20) || isJointVisible(j, 18)
+            ? [
+                ((j[20]?.x ?? j[16].x) + (j[18]?.x ?? j[16].x)) * 0.5,
+                ((j[20]?.y ?? j[16].y) + (j[18]?.y ?? j[16].y)) * 0.5,
+                ((j[20]?.z ?? j[16].z) + (j[18]?.z ?? j[16].z)) * 0.5
+              ]
+            : [j[16].x - 0.05, j[16].y - 0.05, j[16].z];
           return [[j[16].x, j[16].y, j[16].z], tip];
         }
       },
-      { name: "left_thigh", group: "leg", radius: 0.062, maxLenFactor: 1.35,
+      { name: "left_thigh", group: "leg", parent: "spine", attachAtEnd: false, radius: 0.062, maxLenFactor: 1.2,
         isValid: (j) => isJointVisible(j, 23) && isJointVisible(j, 25),
         getEndpoints: (j) => [[j[23].x, j[23].y, j[23].z], [j[25].x, j[25].y, j[25].z]]
       },
-      { name: "left_shin", group: "leg", radius: 0.048, maxLenFactor: 1.35,
+      { name: "left_shin", group: "leg", parent: "left_thigh", attachAtEnd: true, radius: 0.048, maxLenFactor: 1.2,
         isValid: (j) => isJointVisible(j, 25) && isJointVisible(j, 27),
         getEndpoints: (j) => [[j[25].x, j[25].y, j[25].z], [j[27].x, j[27].y, j[27].z]]
       },
-      { name: "left_foot", group: "leg", radius: 0.038, maxLenFactor: 1.3,
-        isValid: (j) => isJointVisible(j, 27) && isJointVisible(j, 31),
+      { name: "left_foot", group: "leg", parent: "left_shin", attachAtEnd: true, radius: 0.038, maxLenFactor: 1.2,
+        isValid: (j) => isJointVisible(j, 27),
         getEndpoints: (j) => [
           [j[27].x, j[27].y, j[27].z],
           [j[31]?.x ?? j[27].x, j[31]?.y ?? j[27].y, j[31]?.z ?? j[27].z + 0.14]
         ]
       },
-      { name: "right_thigh", group: "leg", radius: 0.062, maxLenFactor: 1.35,
+      { name: "right_thigh", group: "leg", parent: "spine", attachAtEnd: false, radius: 0.062, maxLenFactor: 1.2,
         isValid: (j) => isJointVisible(j, 24) && isJointVisible(j, 26),
         getEndpoints: (j) => [[j[24].x, j[24].y, j[24].z], [j[26].x, j[26].y, j[26].z]]
       },
-      { name: "right_shin", group: "leg", radius: 0.048, maxLenFactor: 1.35,
+      { name: "right_shin", group: "leg", parent: "right_thigh", attachAtEnd: true, radius: 0.048, maxLenFactor: 1.2,
         isValid: (j) => isJointVisible(j, 26) && isJointVisible(j, 28),
         getEndpoints: (j) => [[j[26].x, j[26].y, j[26].z], [j[28].x, j[28].y, j[28].z]]
       },
-      { name: "right_foot", group: "leg", radius: 0.038, maxLenFactor: 1.3,
-        isValid: (j) => isJointVisible(j, 28) && isJointVisible(j, 32),
+      { name: "right_foot", group: "leg", parent: "right_shin", attachAtEnd: true, radius: 0.038, maxLenFactor: 1.2,
+        isValid: (j) => isJointVisible(j, 28),
         getEndpoints: (j) => [
           [j[28].x, j[28].y, j[28].z],
           [j[32]?.x ?? j[28].x, j[32]?.y ?? j[28].y, j[32]?.z ?? j[28].z + 0.14]
@@ -1045,13 +1070,11 @@
         const lmW = hasWorld ? worldLandmarks[i] : null;
         const vis = lm2.visibility ?? lmW?.visibility ?? 1;
         const isExt = EXTREMITIES.has(i);
-        // 画面外や低信頼度のランドマークは厳格に判定して「写っていない部分」として扱う
         const outOfView = (lm2.x < 0.02 || lm2.x > 0.98 || lm2.y < 0.02 || lm2.y > 0.98);
         const isUnreliable = vis < 0.5 || outOfView;
         const prev = prevJoints?.[i];
 
         if (isUnreliable && prev) {
-          // 写っていない部分は一切動かさず直前の座標をそのまま保持する
           result[i] = {
             x: prev.x,
             y: prev.y,
@@ -1177,10 +1200,11 @@
       hand: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
       face: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
     };
+    // 判定高速化のため、低負荷・標準の解像度と推論間隔（skipIntervalMs）を最適化
     const QUALITY_PRESETS = {
-      low: { model: "lite", width: 640, height: 480, minConfidence: 0.5 },
-      medium: { model: "lite", width: 1280, height: 720, minConfidence: 0.55 },
-      high: { model: "full", width: 1280, height: 720, minConfidence: 0.6 }
+      low: { model: "lite", width: 480, height: 360, minConfidence: 0.45, inferIntervalMs: 33 },
+      medium: { model: "lite", width: 640, height: 480, minConfidence: 0.5, inferIntervalMs: 22 },
+      high: { model: "full", width: 960, height: 540, minConfidence: 0.55, inferIntervalMs: 16 }
     };
 
     class PoseTracker {
@@ -1195,8 +1219,11 @@
         this.videoEl = null;
         this.isRunning = false;
         this.lastVideoTime = -1;
+        this.lastInferTickMs = -Infinity;
         this.lastInferenceMs = 0;
+        this.inferIntervalMs = 33;
         this.poseUnavailable = false;
+        this.lastResult = null;
       }
 
       async createWithDelegate(createFn, baseOpts) {
@@ -1249,9 +1276,9 @@
                 baseOptions: { modelAssetPath: MODEL_URLS.hand },
                 runningMode: "VIDEO",
                 numHands: 2,
-                minHandDetectionConfidence: 0.5,
-                minHandPresenceConfidence: 0.5,
-                minTrackingConfidence: 0.5
+                minHandDetectionConfidence: 0.45,
+                minHandPresenceConfidence: 0.45,
+                minTrackingConfidence: 0.45
               }
             );
           } catch {}
@@ -1281,6 +1308,7 @@
       async startCamera(videoEl, qualityKey = "low", enableHands = true, enableFaceGaze = false, facingMode = "user") {
         this.videoEl = videoEl;
         const preset = QUALITY_PRESETS[qualityKey] || QUALITY_PRESETS.low;
+        this.inferIntervalMs = preset.inferIntervalMs ?? 33;
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("UNSUPPORTED_CAMERA_API");
         await this.syncLandmarkers(preset.model, preset.minConfidence, enableHands, enableFaceGaze);
         this.stopStreamOnly();
@@ -1289,6 +1317,7 @@
             video: {
               width: { ideal: preset.width },
               height: { ideal: preset.height },
+              frameRate: { ideal: 30, max: 60 },
               facingMode: { ideal: facingMode }
             },
             audio: false
@@ -1299,6 +1328,7 @@
         this.videoEl.srcObject = this.stream;
         await this.videoEl.play();
         this.lastVideoTime = -1;
+        this.lastInferTickMs = -Infinity;
         this.isRunning = true;
       }
 
@@ -1318,7 +1348,11 @@
       detectFrame(nowMs) {
         if (!this.isRunning || !this.videoEl || this.videoEl.readyState < 2) return null;
         if (this.videoEl.currentTime === this.lastVideoTime) return null;
+        // 推論間隔を制御して判定遅延とCPU/GPU負荷を低減
+        if (nowMs - this.lastInferTickMs < this.inferIntervalMs) return null;
+
         this.lastVideoTime = this.videoEl.currentTime;
+        this.lastInferTickMs = nowMs;
 
         const t0 = performance.now();
         let landmarks2D = null;
@@ -1340,13 +1374,14 @@
         }
 
         this.lastInferenceMs = performance.now() - t0;
-        return {
+        this.lastResult = {
           landmarks2D,
           worldLandmarks,
           handResult,
           faceResult,
           inferenceMs: this.lastInferenceMs
         };
+        return this.lastResult;
       }
     }
 
@@ -1483,9 +1518,10 @@
       }
     }
 
-    function buildLineAlignedMeshParts(sourceObject, lengthMultipliers = {}, smoothness = 1.0) {
+    function buildLineAlignedMeshParts(sourceObject, lengthMultipliers = {}, smoothness = 1.0, gender = "male") {
       const partGroups = {};
       const allParts = [];
+      const isFemale = gender === "female";
 
       const baseMaterial = (() => {
         let foundMat = null;
@@ -1494,7 +1530,11 @@
             foundMat = Array.isArray(c.material) ? c.material[0].clone() : c.material.clone();
           }
         });
-        return foundMat || new THREE.MeshStandardMaterial({ color: 0x60a5fa, roughness: 0.42, metalness: 0.12 });
+        return foundMat || new THREE.MeshStandardMaterial({
+          color: isFemale ? 0xf472b6 : 0x60a5fa,
+          roughness: 0.42,
+          metalness: 0.12
+        });
       })();
 
       const box = new THREE.Box3().setFromObject(sourceObject);
@@ -1536,9 +1576,11 @@
         segRestMeta[def.name] = { a, b, len };
       }
 
+      const genderRadScale = isFemale ? 0.88 : 1.06;
+
       for (const def of SEGMENT_DEFS) {
         const mult = lengthMultipliers[def.name] ?? 1.0;
-        const r = def.radius * Math.max(0.5, smoothness);
+        const r = def.radius * Math.max(0.5, smoothness) * genderRadScale;
         const segGroup = new THREE.Group();
         segGroup.name = `LineMesh_${def.name}`;
 
@@ -1546,14 +1588,13 @@
         let headBallGroup = null;
 
         if (def.name === "head_neck") {
-          // 首（neckMesh）と頭部（headBallGroup）を分離して、顔が潰れないようにする
           const neckGeo = new THREE.CylinderGeometry(r * 0.55, r * 0.72, 1.0, 14, 1, false);
           neckGeo.translate(0, 0.5, 0);
           neckMesh = new THREE.Mesh(neckGeo, baseMaterial.clone());
           segGroup.add(neckMesh);
 
           headBallGroup = new THREE.Group();
-          const headRadius = r * 1.48;
+          const headRadius = r * (isFemale ? 1.42 : 1.48);
           const headMesh = new THREE.Mesh(new THREE.SphereGeometry(headRadius, 20, 16), baseMaterial.clone());
           headMesh.position.set(0, headRadius * 0.85, 0);
           headBallGroup.add(headMesh);
@@ -1572,19 +1613,17 @@
 
           segGroup.add(headBallGroup);
         } else if (def.name === "left_hand" || def.name === "right_hand") {
-          // 手首の関節球体を起点に、手のひらを自然に配置
-          const wristBall = new THREE.Mesh(new THREE.SphereGeometry(r * 0.95, 12, 10), baseMaterial.clone());
+          const wristBall = new THREE.Mesh(new THREE.SphereGeometry(r * 0.92, 12, 10), baseMaterial.clone());
           segGroup.add(wristBall);
-          const palmGeo = new THREE.BoxGeometry(r * 1.85, 1.0, r * 0.65);
+          const palmGeo = new THREE.BoxGeometry(r * 1.75, 1.0, r * 0.62);
           palmGeo.translate(0, 0.5, 0);
           const palmMesh = new THREE.Mesh(palmGeo, baseMaterial.clone());
           segGroup.add(palmMesh);
         } else if (def.name === "left_foot" || def.name === "right_foot") {
-          // 足首の関節球体を起点に、足の甲を自然に配置
-          const ankleBall = new THREE.Mesh(new THREE.SphereGeometry(r * 0.98, 12, 10), baseMaterial.clone());
+          const ankleBall = new THREE.Mesh(new THREE.SphereGeometry(r * 0.95, 12, 10), baseMaterial.clone());
           segGroup.add(ankleBall);
-          const footGeo = new THREE.BoxGeometry(r * 1.65, 1.0, r * 1.0);
-          footGeo.translate(0, 0.5, -r * 0.25);
+          const footGeo = new THREE.BoxGeometry(r * 1.55, 1.0, r * 0.95);
+          footGeo.translate(0, 0.5, -r * 0.22);
           const footMesh = new THREE.Mesh(footGeo, baseMaterial.clone());
           segGroup.add(footMesh);
         } else {
@@ -1596,11 +1635,16 @@
 
         segGroup.userData = {
           segName: def.name,
+          parentName: def.parent ?? null,
+          attachAtEnd: Boolean(def.attachAtEnd),
           lengthMult: mult,
           restLen: segRestMeta[def.name].len,
-          maxLenFactor: def.maxLenFactor ?? 1.4,
+          maxLenFactor: def.maxLenFactor ?? 1.25,
           neckMesh,
-          headBallGroup
+          headBallGroup,
+          physPos: new THREE.Vector3(),
+          physVel: new THREE.Vector3(),
+          physInitialized: false
         };
 
         partGroups[def.name] = segGroup;
@@ -1633,21 +1677,92 @@
       return { partGroups, allParts, segRestMeta, fingerMeshes };
     }
 
-    function alignMeshesToDetectedLines(joints3D, lineMeshState, hands = [], scale = 1.6) {
+    // 関節外れ防止＆物理挙動（バネ・慣性・床衝突）を適用してメッシュを配置
+    function alignMeshesToDetectedLines(joints3D, lineMeshState, hands = [], scale = 1.6, physicsOpts = null) {
       if (!THREE || !joints3D || joints3D.length < 33 || !lineMeshState?.partGroups) return;
       const { partGroups, fingerMeshes } = lineMeshState;
       const upAxis = new THREE.Vector3(0, 1, 0);
+
+      const physEnabled = physicsOpts?.enabled ?? true;
+      const floorCollide = physicsOpts?.floorCollide ?? true;
+      const stiffness = physicsOpts?.stiffness ?? 0.22;
+      const damping = physicsOpts?.damping ?? 0.78;
+      const gravity = physicsOpts?.gravity ?? 0.45;
+
+      const computedEnds = {};
 
       for (const def of SEGMENT_DEFS) {
         const group = partGroups[def.name];
         if (!group) continue;
 
-        // 写っていない部位は一切動かさず直前の姿勢をそのまま維持する
-        if (def.isValid && !def.isValid(joints3D)) continue;
+        let pA, pB;
+        if (def.isValid && def.isValid(joints3D)) {
+          const [epA, epB] = def.getEndpoints(joints3D);
+          pA = new THREE.Vector3(...epA);
+          pB = new THREE.Vector3(...epB);
+        } else if (group.userData.prevA && group.userData.prevB) {
+          pA = group.userData.prevA.clone();
+          pB = group.userData.prevB.clone();
+        } else {
+          continue;
+        }
 
-        const [epA, epB] = def.getEndpoints(joints3D);
-        const pA = new THREE.Vector3(...epA);
-        const pB = new THREE.Vector3(...epB);
+        // 親ボーンの終点または始点へ接続し、関節外れを防止
+        const parentName = group.userData.parentName;
+        if (parentName && computedEnds[parentName]) {
+          const parentAnchor = group.userData.attachAtEnd
+            ? computedEnds[parentName].end
+            : computedEnds[parentName].start;
+          const dirFromParent = pB.clone().sub(pA);
+          if (dirFromParent.lengthSq() > 1e-8) {
+            dirFromParent.normalize();
+          } else {
+            dirFromParent.set(0, -1, 0);
+          }
+          const mult = group.userData.lengthMult ?? 1.0;
+          const restLen = Math.max(0.06, (group.userData.restLen ?? 0.25) * scale * mult);
+          const rawDist = pA.distanceTo(pB);
+          const clampedLen = Math.min(Math.max(0.05, rawDist * mult), restLen * (group.userData.maxLenFactor ?? 1.25));
+          pA = parentAnchor.clone();
+          pB = pA.clone().addScaledVector(dirFromParent, clampedLen);
+        }
+
+        // 物理シミュレーション（バネ＋慣性＋重力＋床衝突）
+        if (physEnabled) {
+          const ud = group.userData;
+          if (!ud.physInitialized) {
+            ud.physPos.copy(pA);
+            ud.physVel.set(0, 0, 0);
+            ud.physInitialized = true;
+          }
+          const delta = pB.clone().sub(pA);
+          const springForce = pA.clone().sub(ud.physPos).multiplyScalar(stiffness);
+          ud.physVel.multiplyScalar(damping);
+          ud.physVel.add(springForce);
+          ud.physVel.y -= gravity * 0.004;
+          ud.physPos.add(ud.physVel);
+
+          // バネの伸びすぎを制限して関節が外れないようにする
+          const maxSpringOffset = 0.08 * scale;
+          const offset = ud.physPos.clone().sub(pA);
+          if (offset.length() > maxSpringOffset) {
+            offset.setLength(maxSpringOffset);
+            ud.physPos.copy(pA).add(offset);
+            ud.physVel.multiplyScalar(0.5);
+          }
+
+          if (floorCollide && ud.physPos.y < 0.0) {
+            ud.physPos.y = 0.0;
+            if (ud.physVel.y < 0) ud.physVel.y *= -0.25;
+          }
+
+          pA.copy(ud.physPos);
+          pB = pA.clone().add(delta);
+          if (floorCollide && pB.y < 0.0) {
+            pB.y = 0.0;
+          }
+        }
+
         const delta = pB.clone().sub(pA);
         const rawDist = delta.length();
         if (rawDist < 1e-4) continue;
@@ -1655,11 +1770,14 @@
         const dir = delta.clone().normalize();
         const mult = group.userData.lengthMult ?? 1.0;
         const restLen = group.userData.restLen ?? 0.25;
-        const maxLenFactor = group.userData.maxLenFactor ?? 1.4;
+        const maxLenFactor = group.userData.maxLenFactor ?? 1.25;
         const maxAllowedLen = Math.max(0.06, restLen * scale * maxLenFactor);
         const clampedDist = Math.min(rawDist, maxAllowedLen) * mult;
 
         group.position.copy(pA);
+        group.userData.prevA = pA.clone();
+        group.userData.prevB = pA.clone().addScaledVector(dir, clampedDist);
+        computedEnds[def.name] = { start: pA.clone(), end: pA.clone().addScaledVector(dir, clampedDist) };
 
         if (def.name === "head_neck") {
           if (isJointVisible(joints3D, 7) && isJointVisible(joints3D, 8)) {
@@ -1680,7 +1798,6 @@
             group.quaternion.setFromUnitVectors(upAxis, dir);
           }
 
-          // 頭部球体は等倍のまま維持し、首だけ長さを調整して顔の潰れを防ぐ
           group.scale.set(1, 1, 1);
           const neckMesh = group.userData.neckMesh;
           const headBallGroup = group.userData.headBallGroup;
@@ -2116,6 +2233,13 @@
       mirror: true,
       showLabels: false,
       quality: "low",
+      genderModel: "male",
+
+      physicsEnabled: true,
+      floorCollide: true,
+      physStiffness: 0.22,
+      physDamping: 0.78,
+      physGravity: 0.45,
 
       sourceModelName: null,
       sourceObject: null,
@@ -2132,6 +2256,7 @@
       modeIndicator: document.getElementById("mode-indicator"),
       modelFileInput: document.getElementById("model-file-input"),
       btnLoadModel: document.getElementById("btn-load-model"),
+      genderModelSelect: document.getElementById("gender-model-select"),
       btnSampleMannequin: document.getElementById("btn-sample-mannequin"),
       btnAutoRig: document.getElementById("btn-auto-rig"),
       btnToggleCamera: document.getElementById("btn-toggle-camera"),
@@ -2178,6 +2303,16 @@
       btnFlipLr: document.getElementById("btn-flip-lr"),
       btnReapplyWeights: document.getElementById("btn-reapply-weights"),
       btnResetRig: document.getElementById("btn-reset-rig"),
+
+      chkPhysics: document.getElementById("chk-physics"),
+      chkFloorCollide: document.getElementById("chk-floor-collide"),
+      physStiffnessSlider: document.getElementById("phys-stiffness-slider"),
+      physStiffnessVal: document.getElementById("phys-stiffness-val"),
+      physDampingSlider: document.getElementById("phys-damping-slider"),
+      physDampingVal: document.getElementById("phys-damping-val"),
+      physGravitySlider: document.getElementById("phys-gravity-slider"),
+      physGravityVal: document.getElementById("phys-gravity-val"),
+
       boneHierarchy: document.getElementById("bone-hierarchy"),
 
       projectSelect: document.getElementById("project-select"),
@@ -2220,6 +2355,16 @@
     let fpsLastSampleMs = performance.now();
     let currentFps = 0;
     let lastInspectorMs = 0;
+
+    function getPhysicsOpts() {
+      return {
+        enabled: state.physicsEnabled,
+        floorCollide: state.floorCollide,
+        stiffness: state.physStiffness,
+        damping: state.physDamping,
+        gravity: state.physGravity
+      };
+    }
 
     function showToast(msg, type = "info") {
       const div = document.createElement("div");
@@ -2374,12 +2519,13 @@
       const built = buildLineAlignedMeshParts(
         state.sourceObject,
         state.lengthMultipliers,
-        state.weightSmoothness
+        state.weightSmoothness,
+        state.genderModel
       );
       state.lineMeshState = built;
 
       if (state.latestJoints3D) {
-        alignMeshesToDetectedLines(state.latestJoints3D, state.lineMeshState, state.latestHands, state.scale);
+        alignMeshesToDetectedLines(state.latestJoints3D, state.lineMeshState, state.latestHands, state.scale, getPhysicsOpts());
       }
 
       populateBoneSelector();
@@ -2452,11 +2598,13 @@
       const grp = state.lineMeshState.partGroups[segName];
       if (grp) grp.userData.lengthMult = mult;
       if (state.latestJoints3D) {
-        alignMeshesToDetectedLines(state.latestJoints3D, state.lineMeshState, state.latestHands, state.scale);
+        alignMeshesToDetectedLines(state.latestJoints3D, state.lineMeshState, state.latestHands, state.scale, getPhysicsOpts());
       }
     }
 
-    function createSingleMeshMannequin() {
+    // 男女別（男性・女性）単一メッシュサンプルを生成
+    function createSingleMeshMannequin(gender = "male") {
+      const isFemale = gender === "female";
       const parts = [];
       const addPart = (geo, pos) => {
         const g = geo.clone();
@@ -2464,21 +2612,29 @@
         parts.push(g.index ? g.toNonIndexed() : g);
       };
 
-      addPart(new THREE.CylinderGeometry(0.14, 0.12, 0.42, 16), [0, 1.15, 0]);
-      addPart(new THREE.CylinderGeometry(0.06, 0.08, 0.14, 12), [0, 1.42, 0]);
-      addPart(new THREE.SphereGeometry(0.13, 18, 14), [0, 1.58, 0.02]);
+      const torsoTopR = isFemale ? 0.115 : 0.145;
+      const torsoBotR = isFemale ? 0.125 : 0.12;
+      const shoX = isFemale ? 0.24 : 0.28;
+      const hipX = isFemale ? 0.095 : 0.10;
+      const legRTop = isFemale ? 0.058 : 0.066;
+      const legRBot = isFemale ? 0.044 : 0.05;
+      const headR = isFemale ? 0.12 : 0.132;
 
-      addPart(new THREE.CylinderGeometry(0.045, 0.04, 0.28, 12).rotateZ(Math.PI * 0.45), [0.28, 1.30, 0]);
-      addPart(new THREE.CylinderGeometry(0.038, 0.032, 0.26, 12).rotateZ(Math.PI * 0.48), [0.54, 1.24, 0.02]);
+      addPart(new THREE.CylinderGeometry(torsoTopR, torsoBotR, 0.42, 16), [0, 1.15, 0]);
+      addPart(new THREE.CylinderGeometry(0.052, 0.072, 0.14, 12), [0, 1.42, 0]);
+      addPart(new THREE.SphereGeometry(headR, 18, 14), [0, 1.58, 0.02]);
 
-      addPart(new THREE.CylinderGeometry(0.045, 0.04, 0.28, 12).rotateZ(-Math.PI * 0.45), [-0.28, 1.30, 0]);
-      addPart(new THREE.CylinderGeometry(0.038, 0.032, 0.26, 12).rotateZ(-Math.PI * 0.48), [-0.54, 1.24, 0.02]);
+      addPart(new THREE.CylinderGeometry(0.04, 0.035, 0.28, 12).rotateZ(Math.PI * 0.45), [shoX, 1.30, 0]);
+      addPart(new THREE.CylinderGeometry(0.033, 0.028, 0.26, 12).rotateZ(Math.PI * 0.48), [shoX + 0.26, 1.24, 0.02]);
 
-      addPart(new THREE.CylinderGeometry(0.065, 0.052, 0.44, 14), [0.10, 0.72, 0]);
-      addPart(new THREE.CylinderGeometry(0.05, 0.038, 0.44, 14), [0.10, 0.28, 0]);
+      addPart(new THREE.CylinderGeometry(0.04, 0.035, 0.28, 12).rotateZ(-Math.PI * 0.45), [-shoX, 1.30, 0]);
+      addPart(new THREE.CylinderGeometry(0.033, 0.028, 0.26, 12).rotateZ(-Math.PI * 0.48), [-(shoX + 0.26), 1.24, 0.02]);
 
-      addPart(new THREE.CylinderGeometry(0.065, 0.052, 0.44, 14), [-0.10, 0.72, 0]);
-      addPart(new THREE.CylinderGeometry(0.05, 0.038, 0.44, 14), [-0.10, 0.28, 0]);
+      addPart(new THREE.CylinderGeometry(legRTop, legRBot, 0.44, 14), [hipX, 0.72, 0]);
+      addPart(new THREE.CylinderGeometry(legRBot * 0.85, legRBot * 0.65, 0.44, 14), [hipX, 0.28, 0]);
+
+      addPart(new THREE.CylinderGeometry(legRTop, legRBot, 0.44, 14), [-hipX, 0.72, 0]);
+      addPart(new THREE.CylinderGeometry(legRBot * 0.85, legRBot * 0.65, 0.44, 14), [-hipX, 0.28, 0]);
 
       let totalVerts = 0;
       for (const p of parts) totalVerts += p.getAttribute("position").count;
@@ -2496,15 +2652,15 @@
       mergedGeo.computeVertexNormals();
 
       const mat = new THREE.MeshStandardMaterial({
-        color: 0x60a5fa,
+        color: isFemale ? 0xf472b6 : 0x60a5fa,
         roughness: 0.42,
         metalness: 0.12
       });
 
       const mesh = new THREE.Mesh(mergedGeo, mat);
-      mesh.name = "SingleMesh_Humanoid_Sample";
+      mesh.name = isFemale ? "SingleMesh_Female_Sample" : "SingleMesh_Male_Sample";
       const group = new THREE.Group();
-      group.name = "SampleMannequinGroup";
+      group.name = isFemale ? "SampleFemaleGroup" : "SampleMaleGroup";
       group.add(mesh);
       return group;
     }
@@ -2578,7 +2734,7 @@
         state.latestJoints3D = frame.joints3D;
         viewport?.updateMotionScene(frame.joints3D, frame.hands || [], state.scale);
         if (state.lineMeshState && state.applyMotionToRig) {
-          alignMeshesToDetectedLines(frame.joints3D, state.lineMeshState, frame.hands || [], state.scale);
+          alignMeshesToDetectedLines(frame.joints3D, state.lineMeshState, frame.hands || [], state.scale, getPhysicsOpts());
         }
       }
     }
@@ -2863,14 +3019,25 @@
 
       els.btnLoadModel.addEventListener("click", () => els.modelFileInput.click());
       els.modelFileInput.addEventListener("change", (e) => handleModelFile(e.target.files?.[0]));
+
+      els.genderModelSelect.addEventListener("change", () => {
+        state.genderModel = els.genderModelSelect.value;
+        if (state.lineMeshState) {
+          runAutoRig();
+        }
+      });
+
       els.btnSampleMannequin.addEventListener("click", () => {
         if (!libsReady || !THREE || !viewport?.enabled) {
           showToast(`3Dモジュール未読込のため単一メッシュを生成できません: ${libsErrorMsg}`, "error");
           return;
         }
-        const sample = createSingleMeshMannequin();
-        attachSourceModel(sample, "SampleMannequin_SingleMesh.glb(sim)");
-        showToast("単一メッシュの人型サンプルを生成しました。「自動リギング実行」を押してください。", "info");
+        const g = els.genderModelSelect.value || "male";
+        state.genderModel = g;
+        const sample = createSingleMeshMannequin(g);
+        const label = g === "female" ? "SampleFemale_SingleMesh.glb(sim)" : "SampleMale_SingleMesh.glb(sim)";
+        attachSourceModel(sample, label);
+        showToast(`${g === "female" ? "女性" : "男性"}の単一メッシュサンプルを生成しました。「自動リギング実行」を押してください。`, "info");
       });
       els.btnAutoRig.addEventListener("click", () => runAutoRig());
 
@@ -2911,6 +3078,25 @@
         state.weightSmoothness = 1.0;
         runAutoRig();
         showToast("初期の線分配置へ戻しました。", "info");
+      });
+
+      els.chkPhysics.addEventListener("change", () => {
+        state.physicsEnabled = els.chkPhysics.checked;
+      });
+      els.chkFloorCollide.addEventListener("change", () => {
+        state.floorCollide = els.chkFloorCollide.checked;
+      });
+      els.physStiffnessSlider.addEventListener("input", () => {
+        state.physStiffness = parseFloat(els.physStiffnessSlider.value);
+        els.physStiffnessVal.textContent = state.physStiffness.toFixed(2);
+      });
+      els.physDampingSlider.addEventListener("input", () => {
+        state.physDamping = parseFloat(els.physDampingSlider.value);
+        els.physDampingVal.textContent = state.physDamping.toFixed(2);
+      });
+      els.physGravitySlider.addEventListener("input", () => {
+        state.physGravity = parseFloat(els.physGravitySlider.value);
+        els.physGravityVal.textContent = state.physGravity.toFixed(2);
       });
 
       els.chkApplyMotion.addEventListener("change", () => {
@@ -3031,7 +3217,7 @@
             });
             state.latestJoints3D = joints3D;
             if (state.lineMeshState && state.applyMotionToRig) {
-              alignMeshesToDetectedLines(joints3D, state.lineMeshState, hands, state.scale);
+              alignMeshesToDetectedLines(joints3D, state.lineMeshState, hands, state.scale, getPhysicsOpts());
             }
           }
 
@@ -3081,7 +3267,7 @@
             updateTimelineUI();
           }
 
-          if (nowMs - lastInspectorMs > 120) {
+          if (nowMs - lastInspectorMs > 180) {
             lastInspectorMs = nowMs;
             updateJointInspector(joints3D, state.latestHands, state.latestEyeGaze);
           }
@@ -3100,7 +3286,7 @@
         applyFrameToScene(curFrame);
         updateTimelineUI();
 
-        if (nowMs - lastInspectorMs > 120) {
+        if (nowMs - lastInspectorMs > 180) {
           lastInspectorMs = nowMs;
           updateJointInspector(curFrame.joints3D, curFrame.hands || [], curFrame.eyeGaze || null);
         }
